@@ -1,13 +1,13 @@
-import * as net from './net.js';
-import { sharpenText } from './crisp.js';
-import { startPixify } from './pixemoji.js';
-import { startTitleScene } from './scene.js';
-import { enterWorld } from './game.js';
-import { VERSION } from './version.js';
-import { captureInvite } from './invite.js';
-import { humanCheck, mountEmail, authMessage, linkParams, cleanLinkParams, newPasswordCard } from './emailauth.js';
-import { ELEMENT_INFO, BLOODLINES, ELEMENTS } from './engine.js';
-import { ninjaSprite, emblem, PALETTES, HAIR_STYLES, BAND_SPOTS, VILLAGES, DEFAULT_LOOK, lookOf } from './sprites.js';
+import * as net from './net.js?v=426b2f4';
+import { sharpenText } from './crisp.js?v=426b2f4';
+import { startPixify } from './pixemoji.js?v=426b2f4';
+import { startTitleScene } from './scene.js?v=426b2f4';
+import { enterWorld } from './game.js?v=426b2f4';
+import { VERSION } from './version.js?v=426b2f4';
+import { captureInvite } from './invite.js?v=426b2f4';
+import { humanCheck, mountEmail, authMessage, linkParams, cleanLinkParams, newPasswordCard } from './emailauth.js?v=426b2f4';
+import { ELEMENT_INFO, BLOODLINES, ELEMENTS } from './engine.js?v=426b2f4';
+import { ninjaSprite, emblem, PALETTES, HAIR_STYLES, BAND_SPOTS, VILLAGES, DEFAULT_LOOK, lookOf } from './sprites.js?v=426b2f4';
 
 captureInvite(); // v0.23.0: ?invite=<name> links
 const app = document.getElementById('app');

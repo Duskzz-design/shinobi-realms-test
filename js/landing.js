@@ -1,7 +1,7 @@
 // Landing page: the animated title scene, pixel icons, and "Continue" for returning players.
-  import { startTitleScene } from './scene.js';
-  import { startPixify } from './pixemoji.js';
-  import { sharpenText } from './crisp.js';
+  import { startTitleScene } from './scene.js?v=426b2f4';
+  import { startPixify } from './pixemoji.js?v=426b2f4';
+  import { sharpenText } from './crisp.js?v=426b2f4';
   // v0.23.0: remember an invite link (?invite=<ninja name>) for when the new ninja is made in /play/
   try { const v = new URLSearchParams(location.search).get('invite'); if (v && /^[A-Za-z0-9_ ]{3,16}$/.test(v)) { localStorage.setItem('sr_invite', JSON.stringify({ name: v, at: Date.now() })); history.replaceState(null, '', location.pathname); } } catch {}
   startPixify();

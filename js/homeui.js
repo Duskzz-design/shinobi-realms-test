@@ -1,7 +1,7 @@
 // Player homes, stage 1 (v0.23.0). Matches supabase/p47_player_homes.sql.
 // Buy a home in your village and upgrade it. A home is a place to rest: it raises the energy bar's maximum
 // (100 → 110 / 120 / 130), so less energy goes to waste between visits. Energy still refills at the same speed.
-import * as net from './net.js';
+import * as net from './net.js?v=426b2f4';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
