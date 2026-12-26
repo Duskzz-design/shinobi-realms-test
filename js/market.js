@@ -1,10 +1,10 @@
 // Auction House: fixed-price listings between players. Boss gear and shop consumables only.
 // 48-hour listings (unsold goods come back), 10% sales tax taken from the seller and removed from the game.
-import * as net from './net.js';
-import { gearIconHTML } from './itemicons.js';
-import * as G from './engine.js';
-import { MATERIALS } from './crafting.js';
-import { gearLine } from './shop.js';
+import * as net from './net.js?v=d70e1fd';
+import { gearIconHTML } from './itemicons.js?v=d70e1fd';
+import * as G from './engine.js?v=d70e1fd';
+import { MATERIALS } from './crafting.js?v=d70e1fd';
+import { gearLine } from './shop.js?v=d70e1fd';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };

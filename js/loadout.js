@@ -1,7 +1,7 @@
 // Pre-fight loadout: 60 seconds to pick which jutsu and items to bring. "Ready" skips the wait.
-import * as net from './net.js';
-import { itemIconHTML } from './itemicons.js';
-import * as G from './engine.js';
+import * as net from './net.js?v=d70e1fd';
+import { itemIconHTML } from './itemicons.js?v=d70e1fd';
+import * as G from './engine.js?v=d70e1fd';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };

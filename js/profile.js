@@ -1,10 +1,10 @@
 // Player profiles: a picture (uploaded, or the ninja's own portrait), character details, and badges.
 // Anyone can open anyone's profile; only the owner can change their picture.
-import * as net from './net.js';
-import { VILLAGES, lookOf, drawNinjaFit } from './sprites.js';
-import { ELEMENT_INFO, BLOODLINES, BLOOD_TIERS } from './engine.js';
-import { ACHIEVEMENTS } from './rewards.js';
-import { numbersInHeadingFont } from './numfont.js';
+import * as net from './net.js?v=d70e1fd';
+import { VILLAGES, lookOf, drawNinjaFit } from './sprites.js?v=d70e1fd';
+import { ELEMENT_INFO, BLOODLINES, BLOOD_TIERS } from './engine.js?v=d70e1fd';
+import { ACHIEVEMENTS } from './rewards.js?v=d70e1fd';
+import { numbersInHeadingFont } from './numfont.js?v=d70e1fd';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

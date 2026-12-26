@@ -1,7 +1,7 @@
 // Library: counter scrolls (Substitution, Chakra Release, Dispel; Genin and above, always ready, no loadout slot)
 // and summoning contracts (v0.19.0; Chunin who finished the Summoning Trials; they take a loadout slot).
-import * as net from './net.js';
-import * as G from './engine.js';
+import * as net from './net.js?v=d70e1fd';
+import * as G from './engine.js?v=d70e1fd';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };

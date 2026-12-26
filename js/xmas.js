@@ -2,9 +2,9 @@
 // Kage Tower priority mission. Three parts, open until 6 January 2027:
 //   1. hunt three helper elves, 2. gather cookies and milk and leave them out, 3. fight Santa Claws for the 2026 Edition Santa Hat.
 // Candy canes drop along the way: red = energy refills faster, green = bonus XP.
-import * as net from './net.js';
-import { setHTML } from './morph.js';
-import { gearIconHTML } from './itemicons.js';
+import * as net from './net.js?v=d70e1fd';
+import { setHTML } from './morph.js?v=d70e1fd';
+import { gearIconHTML } from './itemicons.js?v=d70e1fd';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
