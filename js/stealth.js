@@ -1,81 +1,11 @@
-// Stealth missions screen (stage 1, 23 Dec 2026): a sneak board made of real buttons, so taps are safe on iPhone.
-import * as net from './net.js';
-import { MATERIALS } from './crafting.js';
-import { tiles, ninjaURL, guardURL, scrollURL } from './stealth_art.js';
-import { MAPS, newGame, act, moves, decoyTargets, nowSight, previewSight, nextOf, stars } from './stealth_core.js';
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-const ARROW = { '1,0': '▶', '-1,0': '◀', '0,1': '▼', '0,-1': '▲' };
-export function openStealth(root, char, { mapId = 'archive', onClose = null } = {}) {
-  const map = MAPS[mapId];
-  const el = h(`<div class="ov board-wrap sn-wrap"><div class="scroll board sn"></div></div>`);
-  root.appendChild(el);
-  const box = el.querySelector('.sn');
-  const close = () => { if (paying) return; el.remove(); onClose && onClose(); };
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  let s = null, pick = null, aim = false, acts = [], paid = null, paying = false, doneToday = false, run = 0;
-  const start = () => { run++; s = newGame(map); pick = null; aim = false; acts = []; paid = null; paying = false; };
-  const doAct = (a) => { const t0 = s.turn; act(s, a); if (s.turn !== t0) acts.push(a); };
-  const brief = () => {
-    box.innerHTML = `<h3>🥷 Stealth: ${map.name}</h3><p class="sub">${map.brief}</p>
-      <div class="sn-how"><p>🟥 <b>Red squares</b> are what a guard sees now. <span class="sn-pink">Pink</span> is what they will see after their next step.</p>
-      <p>🌿 In a bush a guard only spots you from right beside you.</p>
-      <p>❓ The first time you are seen it is only a warning. Be seen a second time and it turns into a fight.</p>
-      <p>⭐ Finish · ⭐ never spotted · ⭐ in ${map.turnLimit} turns or fewer.</p>
+import*as q from"./net.js?v=a8e194c";import{MATERIALS as X}from"./crafting.js?v=a8e194c";import{tiles as N,ninjaURL as z,guardURL as J,scrollURL as K}from"./stealth_art.js?v=a8e194c";import{MAPS as Q,newGame as Z,act as tt,moves as st,decoyTargets as at,nowSight as et,previewSight as nt,nextOf as ot,stars as lt}from"./stealth_core.js?v=a8e194c";const rt=v=>{const y=document.createElement("template");return y.innerHTML=v.trim(),y.content.firstElementChild},it={"1,0":"\u25B6","-1,0":"\u25C0","0,1":"\u25BC","0,-1":"\u25B2"};function pt(v,y,{mapId:G="archive",onClose:T=null}={}){const b=Q[G],m=rt('<div class="ov board-wrap sn-wrap"><div class="scroll board sn"></div></div>');v.appendChild(m);const r=m.querySelector(".sn"),x=()=>{p||(m.remove(),T&&T())};m.addEventListener("click",e=>{e.target===m&&x()});let t=null,i=null,c=!1,S=[],o=null,p=!1,C=!1,w=0;const R=()=>{w++,t=Z(b),i=null,c=!1,S=[],o=null,p=!1},A=e=>{const a=t.turn;tt(t,e),t.turn!==a&&S.push(e)},I=()=>{r.innerHTML=`<h3>\u{1F977} Stealth: ${b.name}</h3><p class="sub">${b.brief}</p>
+      <div class="sn-how"><p>\u{1F7E5} <b>Red squares</b> are what a guard sees now. <span class="sn-pink">Pink</span> is what they will see after their next step.</p>
+      <p>\u{1F33F} In a bush a guard only spots you from right beside you.</p>
+      <p>\u2753 The first time you are seen it is only a warning. Be seen a second time and it turns into a fight.</p>
+      <p>\u2B50 Finish \xB7 \u2B50 never spotted \xB7 \u2B50 in ${b.turnLimit} turns or fewer.</p>
       <p class="sn-pay"><i>Loading...</i></p></div>
-      <button class="btn primary big" data-go>Begin</button> <button class="btn ghost" data-x>Close</button>`;
-    box.querySelector('[data-go]').onclick = () => { start(); draw(); };
-    net.stealthStatus().then((r) => { doneToday = !!r.done; const el2 = box.querySelector('.sn-pay'); if (el2) el2.innerHTML = r.offline ? '<i>Practice run: no rewards in offline mode.</i>' : doneToday ? '<i>You already got today\'s reward. You can still practise.</i>' : '<b>Reward once a day</b> for a clean escape: XP, ryo and a find. It counts as one of your 10 missions today. Being caught costs nothing, just try again.'; }).catch(() => { const el2 = box.querySelector('.sn-pay'); if (el2) el2.textContent = ''; });
-    box.querySelector('[data-x]').onclick = close;
-  };
-  const payHTML = () => !paid ? (paying ? 'Collecting your reward...' : '') : paid.offline ? 'Offline mode: no reward.' : paid.err ? `Reward not paid: ${paid.err}` : paid.claimed ? 'Today\'s reward was already taken. Good practice!' : `<b>Reward:</b> ${paid.xp.toLocaleString('en-GB')} XP, ${paid.ryo.toLocaleString('en-GB')} ryo${Object.entries(paid.drops || {}).filter(([, q]) => q > 0).map(([k, q]) => `, ${q}× ${MATERIALS[k]?.name || k}`).join('')}${paid.leveled ? ` · Level up! Lv ${paid.level}` : ''}${paid.reduced ? ' (less: you did your 10 missions already)' : ''}`;
-  function claim() {
-    if (paying || paid || s.status !== 'won') return;
-    paying = true; const my = run, sent = acts.slice();
-    net.stealthClaim(sent).then(async (r) => { if (my === run) paid = r; try { Object.assign(char, await net.loadCharacter(), { _loadedAt: Date.now() }); } catch (e) {} }).catch((e) => { if (my === run) paid = { err: String(e.message || e) }; }).finally(() => { if (my === run) { paying = false; if (s && s.status === 'won') draw(); } });
-  }
-  function draw() {
-    const T = tiles();
-    const g = s.g, now = nowSight(s), pre = previewSight(s), mv = moves(s), dt = aim ? decoyTargets(s) : [];
-    const isMv = (x, y) => mv.some((m) => m[0] === x && m[1] === y), isDt = (x, y) => dt.some((m) => m[0] === x && m[1] === y);
-    let cells = '';
-    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
-      const k = x + ',' + y, cls = ['sn-c'], inner = [];
-      if (g.wall.has(k)) cls.push('wall', y + 1 < g.h && !g.wall.has(x + ',' + (y + 1)) ? 'front' : 'top'); else cls.push('floor');
-      if (!g.wall.has(k) && y > 0 && g.wall.has(x + ',' + (y - 1))) cls.push('shade');
-      if (g.bush.has(k)) cls.push('bush');
-      if (g.exit && g.exit[0] === x && g.exit[1] === y) cls.push('exit');
-      if (g.start && g.start[0] === x && g.start[1] === y) cls.push('startc');
-      if (g.scroll && g.scroll[0] === x && g.scroll[1] === y && !s.scroll) inner.push(`<img class="sn-bg sn-scroll" alt="" src="${scrollURL()}">`);
-      if (s.decoy && s.decoy.x === x && s.decoy.y === y) inner.push('<span class="sn-bg sn-decoy">🎭</span>');
-      if (now.has(k)) cls.push('seen'); else if (pre.has(k)) cls.push('soon');
-      const gd = s.guards.find((q) => q.x === x && q.y === y);
-      if (gd) { const nx = nextOf(s, gd); const dir = nx.hold ? '' : ARROW[(nx.x - gd.x || nx.dx) + ',' + ((nx.x - gd.x) ? 0 : (nx.y - gd.y) || nx.dy)] || ''; inner.push(`<span class="sn-g"><em class="sn-sh"></em><img alt="guard" src="${guardURL((nx.x - gd.x || nx.dx || gd.dx) < 0)}"><i>${dir}</i></span>${s.warn ? '<b class="sn-q">❓</b>' : ''}`); }
-      if (s.px === x && s.py === y) inner.push(`<span class="sn-p"><em class="sn-sh"></em><img alt="you" src="${ninjaURL(s.px < (s.g.exit ? s.g.exit[0] : 0))}"></span>`);
-      const can = s.status === 'play' && (aim ? isDt(x, y) : isMv(x, y));
-      if (can) cls.push('can'); if (pick && pick[0] === x && pick[1] === y) cls.push('pick');
-      cells += `<button class="${cls.join(' ')}" data-x="${x}" data-y="${y}" ${can ? '' : 'tabindex="-1"'} aria-label="${can ? (aim ? 'throw decoy here' : 'move here') : 'square'}">${inner.join('')}</button>`;
-    }
-    const st = stars(s); if (s.status === 'won') claim();
-    const end = s.status === 'won' ? `<div class="sn-end win"><b>Escaped with the scroll!</b><div class="sn-stars">${'⭐'.repeat(st)}${'☆'.repeat(3 - st)}</div><small>${st > 1 ? '' : 'You were spotted once, so no "unseen" star. '}${s.turn} turns (limit for the star: ${map.turnLimit}).<br>${payHTML()}</small><div>${paid && paid.err ? '<button class="btn primary" data-retry>Try the reward again</button> ' : ''}<button class="btn ${paid && paid.err ? '' : 'primary'}" data-again ${paying ? 'disabled' : ''}>Play again</button> <button class="btn ghost" data-x ${paying ? 'disabled' : ''}>Close</button></div></div>`
-      : s.status === 'caught' ? `<div class="sn-end lose"><b>Caught!</b><small>A guard saw you a second time. Nothing is lost: try again.</small><div><button class="btn primary" data-again>Try again</button> <button class="btn ghost" data-x>Close</button></div></div>` : '';
-    box.innerHTML = `<h3>🥷 ${map.name}</h3>
-      <div class="sn-bar"><span>Turn <b>${s.turn}</b></span><span>${s.scroll ? '📜 Scroll taken: get to the 🚪!' : '📜 Find the scroll'}</span><span>${s.warn ? '❓ Warning' : '👁 Unseen'}</span></div>
-      <div class="sn-grid" style="--cols:${g.w};--t-floor:url(${T.floor});--t-mat:url(${T.mat});--t-top:url(${T.top});--t-front:url(${T.front});--t-bush:url(${T.bush});--t-exit:url(${T.exit})">${cells}</div>
-      <p class="sn-msg">${aim ? 'Tap a square within 3 steps to throw the decoy.' : pick ? 'Tap the same square again to move there.' : (s.msg || 'Tap a glowing square to move.')}</p>
-      ${s.status === 'play' ? `<div class="sn-btns"><button class="btn small" data-wait>⏳ Wait</button><button class="btn small ${aim ? 'primary' : ''}" data-decoy ${s.decoyLeft ? '' : 'disabled'}>🎭 Decoy (${s.decoyLeft})</button><button class="btn ghost small" data-x>Give up</button></div>` : ''}${end}`;
-    if (s.status !== 'play') { const e = box.querySelector('.sn-end'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'end' }); }
-    box.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
-    const again = box.querySelector('[data-again]'); if (again) again.onclick = () => { start(); draw(); };
-    const rt = box.querySelector('[data-retry]'); if (rt) rt.onclick = () => { paid = null; claim(); draw(); };
-    const w = box.querySelector('[data-wait]'); if (w) w.onclick = () => { doAct({ t: 'wait' }); pick = null; aim = false; draw(); };
-    const d = box.querySelector('[data-decoy]'); if (d) d.onclick = () => { aim = !aim; pick = null; draw(); };
-    box.querySelectorAll('.sn-c.can').forEach((b) => (b.onclick = () => {
-      const x = +b.dataset.x, y = +b.dataset.y;
-      if (!pick || pick[0] !== x || pick[1] !== y) { pick = [x, y]; draw(); return; }
-      doAct(aim ? { t: 'decoy', x, y } : { t: 'move', x, y }); pick = null; aim = false; draw();
-    }));
-  }
-  if (char && char.asleep_since) { box.innerHTML = '<h3>💤 You are asleep</h3><p>Wake up (☀️ in the menu) before a stealth run.</p><button class="btn ghost" data-x>Close</button>'; box.querySelector('[data-x]').onclick = close; } else brief();
-  if (window.__game) window.__game.sneak = () => s;
-  return el;
-}
+      <button class="btn primary big" data-go>Begin</button> <button class="btn ghost" data-x>Close</button>`,r.querySelector("[data-go]").onclick=()=>{R(),h()},q.stealthStatus().then(e=>{C=!!e.done;const a=r.querySelector(".sn-pay");a&&(a.innerHTML=e.offline?"<i>Practice run: no rewards in offline mode.</i>":C?"<i>You already got today's reward. You can still practise.</i>":"<b>Reward once a day</b> for a clean escape: XP, ryo and a find. It counts as one of your 10 missions today. Being caught costs nothing, just try again.")}).catch(()=>{const e=r.querySelector(".sn-pay");e&&(e.textContent="")}),r.querySelector("[data-x]").onclick=x},O=()=>o?o.offline?"Offline mode: no reward.":o.err?`Reward not paid: ${o.err}`:o.claimed?"Today's reward was already taken. Good practice!":`<b>Reward:</b> ${o.xp.toLocaleString("en-GB")} XP, ${o.ryo.toLocaleString("en-GB")} ryo${Object.entries(o.drops||{}).filter(([,e])=>e>0).map(([e,a])=>`, ${a}\xD7 ${X[e]?.name||e}`).join("")}${o.leveled?` \xB7 Level up! Lv ${o.level}`:""}${o.reduced?" (less: you did your 10 missions already)":""}`:p?"Collecting your reward...":"";function M(){if(p||o||t.status!=="won")return;p=!0;const e=w,a=S.slice();q.stealthClaim(a).then(async g=>{e===w&&(o=g);try{Object.assign(y,await q.loadCharacter(),{_loadedAt:Date.now()})}catch{}}).catch(g=>{e===w&&(o={err:String(g.message||g)})}).finally(()=>{e===w&&(p=!1,t&&t.status==="won"&&h())})}function h(){const e=N(),a=t.g,g=et(t),j=nt(t),U=st(t),W=c?at(t):[],Y=(s,n)=>U.some(l=>l[0]===s&&l[1]===n),D=(s,n)=>W.some(l=>l[0]===s&&l[1]===n);let E="";for(let s=0;s<a.h;s++)for(let n=0;n<a.w;n++){const l=n+","+s,d=["sn-c"],$=[];a.wall.has(l)?d.push("wall",s+1<a.h&&!a.wall.has(n+","+(s+1))?"front":"top"):d.push("floor"),!a.wall.has(l)&&s>0&&a.wall.has(n+","+(s-1))&&d.push("shade"),a.bush.has(l)&&d.push("bush"),a.exit&&a.exit[0]===n&&a.exit[1]===s&&d.push("exit"),a.start&&a.start[0]===n&&a.start[1]===s&&d.push("startc"),a.scroll&&a.scroll[0]===n&&a.scroll[1]===s&&!t.scroll&&$.push(`<img class="sn-bg sn-scroll" alt="" src="${K()}">`),t.decoy&&t.decoy.x===n&&t.decoy.y===s&&$.push('<span class="sn-bg sn-decoy">\u{1F3AD}</span>'),g.has(l)?d.push("seen"):j.has(l)&&d.push("soon");const f=t.guards.find(u=>u.x===n&&u.y===s);if(f){const u=ot(t,f),V=u.hold?"":it[(u.x-f.x||u.dx)+","+(u.x-f.x?0:u.y-f.y||u.dy)]||"";$.push(`<span class="sn-g"><em class="sn-sh"></em><img alt="guard" src="${J((u.x-f.x||u.dx||f.dx)<0)}"><i>${V}</i></span>${t.warn?'<b class="sn-q">\u2753</b>':""}`)}t.px===n&&t.py===s&&$.push(`<span class="sn-p"><em class="sn-sh"></em><img alt="you" src="${z(t.px<(t.g.exit?t.g.exit[0]:0))}"></span>`);const k=t.status==="play"&&(c?D(n,s):Y(n,s));k&&d.push("can"),i&&i[0]===n&&i[1]===s&&d.push("pick"),E+=`<button class="${d.join(" ")}" data-x="${n}" data-y="${s}" ${k?"":'tabindex="-1"'} aria-label="${k?c?"throw decoy here":"move here":"square"}">${$.join("")}</button>`}const L=lt(t);t.status==="won"&&M();const F=t.status==="won"?`<div class="sn-end win"><b>Escaped with the scroll!</b><div class="sn-stars">${"\u2B50".repeat(L)}${"\u2606".repeat(3-L)}</div><small>${L>1?"":'You were spotted once, so no "unseen" star. '}${t.turn} turns (limit for the star: ${b.turnLimit}).<br>${O()}</small><div>${o&&o.err?'<button class="btn primary" data-retry>Try the reward again</button> ':""}<button class="btn ${o&&o.err?"":"primary"}" data-again ${p?"disabled":""}>Play again</button> <button class="btn ghost" data-x ${p?"disabled":""}>Close</button></div></div>`:t.status==="caught"?'<div class="sn-end lose"><b>Caught!</b><small>A guard saw you a second time. Nothing is lost: try again.</small><div><button class="btn primary" data-again>Try again</button> <button class="btn ghost" data-x>Close</button></div></div>':"";if(r.innerHTML=`<h3>\u{1F977} ${b.name}</h3>
+      <div class="sn-bar"><span>Turn <b>${t.turn}</b></span><span>${t.scroll?"\u{1F4DC} Scroll taken: get to the \u{1F6AA}!":"\u{1F4DC} Find the scroll"}</span><span>${t.warn?"\u2753 Warning":"\u{1F441} Unseen"}</span></div>
+      <div class="sn-grid" style="--cols:${a.w};--t-floor:url(${e.floor});--t-mat:url(${e.mat});--t-top:url(${e.top});--t-front:url(${e.front});--t-bush:url(${e.bush});--t-exit:url(${e.exit})">${E}</div>
+      <p class="sn-msg">${c?"Tap a square within 3 steps to throw the decoy.":i?"Tap the same square again to move there.":t.msg||"Tap a glowing square to move."}</p>
+      ${t.status==="play"?`<div class="sn-btns"><button class="btn small" data-wait>\u23F3 Wait</button><button class="btn small ${c?"primary":""}" data-decoy ${t.decoyLeft?"":"disabled"}>\u{1F3AD} Decoy (${t.decoyLeft})</button><button class="btn ghost small" data-x>Give up</button></div>`:""}${F}`,t.status!=="play"){const s=r.querySelector(".sn-end");s&&s.scrollIntoView&&s.scrollIntoView({block:"end"})}r.querySelectorAll("[data-x]").forEach(s=>s.onclick=x);const H=r.querySelector("[data-again]");H&&(H.onclick=()=>{R(),h()});const P=r.querySelector("[data-retry]");P&&(P.onclick=()=>{o=null,M(),h()});const _=r.querySelector("[data-wait]");_&&(_.onclick=()=>{A({t:"wait"}),i=null,c=!1,h()});const B=r.querySelector("[data-decoy]");B&&(B.onclick=()=>{c=!c,i=null,h()}),r.querySelectorAll(".sn-c.can").forEach(s=>s.onclick=()=>{const n=+s.dataset.x,l=+s.dataset.y;if(!i||i[0]!==n||i[1]!==l){i=[n,l],h();return}A(c?{t:"decoy",x:n,y:l}:{t:"move",x:n,y:l}),i=null,c=!1,h()})}return y&&y.asleep_since?(r.innerHTML='<h3>\u{1F4A4} You are asleep</h3><p>Wake up (\u2600\uFE0F in the menu) before a stealth run.</p><button class="btn ghost" data-x>Close</button>',r.querySelector("[data-x]").onclick=x):I(),window.__game&&(window.__game.sneak=()=>t),m}export{pt as openStealth};

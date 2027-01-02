@@ -1,78 +1,15 @@
-// Sensei and students (v0.39.0). Matches supabase/p80_sensei.sql.
-// A Genin asks a Jonin to be their sensei; the Jonin (up to 3 students) accepts. Each day the student takes a lesson (XP) and the
-// sensei earns ryo; when the student becomes a Chunin they graduate and both are paid.
-import * as net from './net.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
-export const LESSON_RYO = 300, GRAD_STUDENT_RYO = 1000, GRAD_SENSEI_RYO = 4000, STUDENT_CAP = 3, GRAD_CAP = 5;
-
-// at game start: pay out a graduation if the student has just become a Chunin
-export async function runSensei(char, { queueModal, onRyo }) {
-  try {
-    const c = await net.senseiCheck();
-    if (c && c.graduated) {
-      if (typeof c.total === 'number') onRyo(c.total);
-      queueModal(`<div class="dp-ico">🎓</div><h3>You graduated!</h3>
-        <p>You became a Chunin, so your time as a student of <b>${esc(c.sensei || 'your sensei')}</b> is complete.</p>
-        <p>You got <b>💰 ${c.ryo.toLocaleString('en-GB')} ryo</b>${c.sensei_paid ? `, and ${esc(c.sensei)} got ${GRAD_SENSEI_RYO.toLocaleString('en-GB')} ryo` : ''}.</p>`);
-    }
-  } catch {}
-}
-
-// Menu → Sensei
-export function openSensei(root, char, { onChange } = {}) {
-  const el = h(`<div class="ov board-wrap"><div class="scroll board shop invite sensei"><h3>🎓 Sensei and students</h3><div class="iv-body"><p class="sub">Loading…</p></div><button class="btn ghost" data-x>Close</button></div></div>`);
-  root.appendChild(el);
-  const close = () => el.remove();
-  el.querySelector('[data-x]').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const body = el.querySelector('.iv-body');
-  const run = async (fn, ...args) => { try { const r = await fn(...args); return r; } catch (e) { toast(e.message || 'That did not work.'); return null; } };
-  const draw = (s) => {
-    if (!s) { body.innerHTML = '<p class="sub">Could not load this screen.</p>'; return; }
-    const how = `<ol class="iv-how"><li>A <b>Genin</b> asks a <b>Jonin</b> by name to be their sensei. The Jonin can have ${STUDENT_CAP} students.</li>
-      <li>While they are a student, <b>mission wins give +10% XP</b>, and the sensei earns <b>💰 25 ryo</b> for each one (within the student's 10 full-reward missions a day).</li>
-      <li>Every day the student takes a <b>lesson</b> for bonus XP, and the sensei earns <b>💰 ${LESSON_RYO} ryo</b>.</li>
-      <li>When the student becomes a <b>Chunin</b> they graduate: the student gets <b>💰 ${GRAD_STUDENT_RYO.toLocaleString('en-GB')}</b> and the sensei <b>💰 ${GRAD_SENSEI_RYO.toLocaleString('en-GB')}</b> (for up to ${GRAD_CAP} graduates).</li></ol>`;
-    if (s.rank === 'Jonin') {
-      const st = s.students || [], rq = s.requests || [];
-      body.innerHTML = `<p>As a Jonin you can teach up to ${STUDENT_CAP} Genin.</p>${how}
-        <h4>Requests (${rq.length})</h4>
-        ${rq.length ? `<div class="iv-list">${rq.map((r) => `<div class="iv-f"><b>${esc(r.name)}</b><small>Lv ${r.level}</small><span style="margin-left:auto"><button class="btn primary small" data-yes="${esc(r.name)}">Accept</button> <button class="btn ghost small" data-no="${esc(r.name)}">Decline</button></span></div>`).join('')}</div>` : '<p class="sub">No Genin have asked you yet. Tell a friend your ninja name.</p>'}
-        <h4>Your students (${st.length}/${STUDENT_CAP})${s.grads ? ` · ${s.grads} graduated` : ''}</h4>
-        ${st.length ? `<div class="iv-list">${st.map((r) => `<div class="iv-f"><b>${esc(r.name)}</b><small>Lv ${r.level} · ${esc(r.rank)}</small><i>${r.lesson_done ? '✅ Lesson today' : '⏳ No lesson yet'}</i><button class="btn ghost small" data-no="${esc(r.name)}" aria-label="Dismiss ${esc(r.name)}">Dismiss</button></div>`).join('')}</div>` : '<p class="sub">No students yet.</p>'}`;
-    } else if (s.rank === 'Genin') {
-      if (s.trial) { body.innerHTML = `<p>Save your ninja (free) to find a sensei.</p>${how}`; }
-      else if (s.sensei) {
-        body.innerHTML = `<p>Your sensei is <b>${esc(s.sensei.name)}</b> (Level ${s.sensei.level}).</p>${how}
-          <button class="btn primary" data-lesson ${s.lesson_done ? 'disabled' : ''}>${s.lesson_done ? '✅ Lesson done today' : `📖 Take today's lesson (+${s.lesson_xp} XP)`}</button>
+import*as c from"./net.js?v=a8e194c";const o=l=>String(l??"").replace(/[&<>"']/g,a=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[a]),m=l=>{const a=document.createElement("template");return a.innerHTML=l.trim(),a.content.firstElementChild};function y(l,a="err"){const d=m(`<div class="toast ${a}">${o(l)}</div>`);document.body.appendChild(d),setTimeout(()=>d.remove(),3500)}const f=300,g=1e3,$=4e3,h=3,k=5;async function L(l,{queueModal:a,onRyo:d}){try{const s=await c.senseiCheck();s&&s.graduated&&(typeof s.total=="number"&&d(s.total),a(`<div class="dp-ico">\u{1F393}</div><h3>You graduated!</h3>
+        <p>You became a Chunin, so your time as a student of <b>${o(s.sensei||"your sensei")}</b> is complete.</p>
+        <p>You got <b>\u{1F4B0} ${s.ryo.toLocaleString("en-GB")} ryo</b>${s.sensei_paid?`, and ${o(s.sensei)} got ${$.toLocaleString("en-GB")} ryo`:""}.</p>`))}catch{}}function S(l,a,{onChange:d}={}){const s=m('<div class="ov board-wrap"><div class="scroll board shop invite sensei"><h3>\u{1F393} Sensei and students</h3><div class="iv-body"><p class="sub">Loading\u2026</p></div><button class="btn ghost" data-x>Close</button></div></div>');l.appendChild(s);const v=()=>s.remove();s.querySelector("[data-x]").onclick=v,s.addEventListener("click",e=>{e.target===s&&v()});const t=s.querySelector(".iv-body"),u=async(e,...r)=>{try{return await e(...r)}catch(n){return y(n.message||"That did not work."),null}},b=e=>{if(!e){t.innerHTML='<p class="sub">Could not load this screen.</p>';return}const r=`<ol class="iv-how"><li>A <b>Genin</b> asks a <b>Jonin</b> by name to be their sensei. The Jonin can have ${h} students.</li>
+      <li>While they are a student, <b>mission wins give +10% XP</b>, and the sensei earns <b>\u{1F4B0} 25 ryo</b> for each one (within the student's 10 full-reward missions a day).</li>
+      <li>Every day the student takes a <b>lesson</b> for bonus XP, and the sensei earns <b>\u{1F4B0} ${f} ryo</b>.</li>
+      <li>When the student becomes a <b>Chunin</b> they graduate: the student gets <b>\u{1F4B0} ${g.toLocaleString("en-GB")}</b> and the sensei <b>\u{1F4B0} ${$.toLocaleString("en-GB")}</b> (for up to ${k} graduates).</li></ol>`;if(e.rank==="Jonin"){const n=e.students||[],p=e.requests||[];t.innerHTML=`<p>As a Jonin you can teach up to ${h} Genin.</p>${r}
+        <h4>Requests (${p.length})</h4>
+        ${p.length?`<div class="iv-list">${p.map(i=>`<div class="iv-f"><b>${o(i.name)}</b><small>Lv ${i.level}</small><span style="margin-left:auto"><button class="btn primary small" data-yes="${o(i.name)}">Accept</button> <button class="btn ghost small" data-no="${o(i.name)}">Decline</button></span></div>`).join("")}</div>`:'<p class="sub">No Genin have asked you yet. Tell a friend your ninja name.</p>'}
+        <h4>Your students (${n.length}/${h})${e.grads?` \xB7 ${e.grads} graduated`:""}</h4>
+        ${n.length?`<div class="iv-list">${n.map(i=>`<div class="iv-f"><b>${o(i.name)}</b><small>Lv ${i.level} \xB7 ${o(i.rank)}</small><i>${i.lesson_done?"\u2705 Lesson today":"\u23F3 No lesson yet"}</i><button class="btn ghost small" data-no="${o(i.name)}" aria-label="Dismiss ${o(i.name)}">Dismiss</button></div>`).join("")}</div>`:'<p class="sub">No students yet.</p>'}`}else e.rank==="Genin"?e.trial?t.innerHTML=`<p>Save your ninja (free) to find a sensei.</p>${r}`:e.sensei?t.innerHTML=`<p>Your sensei is <b>${o(e.sensei.name)}</b> (Level ${e.sensei.level}).</p>${r}
+          <button class="btn primary" data-lesson ${e.lesson_done?"disabled":""}>${e.lesson_done?"\u2705 Lesson done today":`\u{1F4D6} Take today's lesson (+${e.lesson_xp} XP)`}</button>
           <p class="sub">Reach <b>Chunin</b> to graduate and collect your reward.</p>
-          <button class="btn ghost small" data-leave>Leave my sensei</button>`;
-      } else if (s.asked) {
-        body.innerHTML = `<p>You asked <b>${esc(s.asked)}</b> to be your sensei. Waiting for an answer.</p>${how}<button class="btn ghost small" data-leave>Cancel the request</button>`;
-      } else {
-        body.innerHTML = `<p>Ask a Jonin to teach you.</p>${how}
+          <button class="btn ghost small" data-leave>Leave my sensei</button>`:e.asked?t.innerHTML=`<p>You asked <b>${o(e.asked)}</b> to be your sensei. Waiting for an answer.</p>${r}<button class="btn ghost small" data-leave>Cancel the request</button>`:t.innerHTML=`<p>Ask a Jonin to teach you.</p>${r}
           <label class="iv-lab" for="snName">Jonin's ninja name</label>
-          <div class="iv-link"><input id="snName" maxlength="16" placeholder="Name of a Jonin"><button class="btn primary" data-ask>Ask</button></div>`;
-      }
-    } else {
-      body.innerHTML = `<p>${s.rank === 'Chunin' ? 'You are past your student days. Become a <b>Jonin</b> to teach Genin of your own.' : 'Once you are a <b>Genin</b> you can ask a Jonin to be your sensei.'}</p>${how}`;
-    }
-    body.querySelectorAll('[data-yes]').forEach((b) => b.onclick = async () => draw(await run(net.senseiAnswer, b.dataset.yes, true) || s));
-    body.querySelectorAll('[data-no]').forEach((b) => b.onclick = async () => draw(await run(net.senseiAnswer, b.dataset.no, false) || s));
-    body.querySelector('[data-leave]')?.addEventListener('click', async () => draw(await run(net.senseiLeave) || s));
-    body.querySelector('[data-ask]')?.addEventListener('click', async () => {
-      const n = body.querySelector('#snName').value.trim(); if (!n) return;
-      const r = await run(net.senseiRequest, n); if (r) { toast('Request sent.', 'ok'); draw(r); }
-    });
-    body.querySelector('[data-lesson]')?.addEventListener('click', async () => {
-      const r = await run(net.senseiLesson); if (!r) return;
-      toast(`Lesson done: +${r.lesson.xp} XP${r.lesson.leveled ? ' and a new level!' : ''}`, 'ok');
-      if (r.xp != null) { char.xp = r.xp; char.level = r.level ?? char.level; }
-      onChange?.(); draw(await run(net.senseiStatus) || s);
-    });
-  };
-  (async () => { try { draw(await net.senseiStatus()); } catch (e) { body.innerHTML = `<p class="sub">Sensei lessons aren't open on this server yet.</p>`; } })();
-}
+          <div class="iv-link"><input id="snName" maxlength="16" placeholder="Name of a Jonin"><button class="btn primary" data-ask>Ask</button></div>`:t.innerHTML=`<p>${e.rank==="Chunin"?"You are past your student days. Become a <b>Jonin</b> to teach Genin of your own.":"Once you are a <b>Genin</b> you can ask a Jonin to be your sensei."}</p>${r}`;t.querySelectorAll("[data-yes]").forEach(n=>n.onclick=async()=>b(await u(c.senseiAnswer,n.dataset.yes,!0)||e)),t.querySelectorAll("[data-no]").forEach(n=>n.onclick=async()=>b(await u(c.senseiAnswer,n.dataset.no,!1)||e)),t.querySelector("[data-leave]")?.addEventListener("click",async()=>b(await u(c.senseiLeave)||e)),t.querySelector("[data-ask]")?.addEventListener("click",async()=>{const n=t.querySelector("#snName").value.trim();if(!n)return;const p=await u(c.senseiRequest,n);p&&(y("Request sent.","ok"),b(p))}),t.querySelector("[data-lesson]")?.addEventListener("click",async()=>{const n=await u(c.senseiLesson);n&&(y(`Lesson done: +${n.lesson.xp} XP${n.lesson.leveled?" and a new level!":""}`,"ok"),n.xp!=null&&(a.xp=n.xp,a.level=n.level??a.level),d?.(),b(await u(c.senseiStatus)||e))})};(async()=>{try{b(await c.senseiStatus())}catch{t.innerHTML=`<p class="sub">Sensei lessons aren't open on this server yet.</p>`}})()}export{k as GRAD_CAP,$ as GRAD_SENSEI_RYO,g as GRAD_STUDENT_RYO,f as LESSON_RYO,h as STUDENT_CAP,S as openSensei,L as runSensei};

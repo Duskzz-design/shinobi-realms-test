@@ -1,46 +1,5 @@
-// Equipment: what your ninja wears. A paper doll with a weapon and four armour slots.
-import * as net from './net.js';
-import { gearIconHTML, emptySlotHTML } from './itemicons.js';
-import * as G from './engine.js';
-import { ninjaSprite, lookOf, drawNinjaFit } from './sprites.js';
-import { SLOT_LABEL, gearLine } from './shop.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3000); }
-
-export function openGear(root, char, { onChange, openShop } = {}) {
-  const el = h(`<div class="ov board-wrap"><div class="scroll board gear"><h3>${gearIconHTML('genin_head', 22)} Equipment</h3><div class="ge-body"></div><button class="btn ghost" data-x>Close</button></div></div>`);
-  root.appendChild(el);
-  const close = () => el.remove();
-  el.querySelector('[data-x]').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const body = el.querySelector('.ge-body');
-  let pick = null, busy = false;
-  const ri = () => Math.max(0, G.RANKS.indexOf(char.rank));
-  async function equip(slot, id) {
-    if (busy) return; busy = true;
-    try { Object.assign(char, await net.equipGear(slot, id), { _loadedAt: Date.now() }); onChange && onChange(); pick = null; } catch (e) { toast(e.message); }
-    busy = false; render();
-  }
-  function render() {
-    const eq = char.gear || {}, st = G.gearStats(char), owned = char.owned_gear || [];
-    const slot = (s) => { const g = G.GEAR[eq[s]];
-      return `<button class="ge-slot s-${s} ${pick === s ? 'sel' : ''} ${g ? 'full' : ''}" data-s="${s}"><small>${SLOT_LABEL[s]}</small>${g ? `<span class="ic">${gearIconHTML(eq[s], 36, g.icon)}</span><b>${esc(g.name)}</b>` : `<span class="ic empty">${emptySlotHTML(s)}</span><b>Empty</b>`}</button>`; };
-    const choices = pick ? [...new Set(owned)].filter((id) => G.GEAR[id] && G.GEAR[id].slot === pick) : [];
-    body.innerHTML = `<div class="ge-doll">${slot('head')}<div class="ge-mid">${slot('weapon')}<canvas width="72" height="90"></canvas>${slot('arms')}</div>${slot('chest')}${slot('legs')}</div>
-      <div class="ge-stats"><span>🛡️ Defence <b>+${st.def}</b></span><span>❤️ Health <b>+${Math.round(st.hp * 100)}%</b></span>${st.dodge ? `<span>💨 Dodge <b>+${Math.round(st.dodge * 100)}%</b></span>` : ''}<span>⚔️ Weapon jutsu <b>+${Math.round(st.boost * 100)}%</b></span>${st.slash ? `<span>🗡️ Sword Slash <b>${st.slash}</b></span>` : ''}
-        ${st.fullSet ? `<span class="set">✨ Full ${esc(G.GEAR_SETS[st.fullSet].name)}</span>` : ''}${st.poisonImmune ? '<span>🐉 Poison immune</span>' : ''}${st.stunResist ? '<span>⛑️ Stun resist</span>' : ''}${st.lightningResist ? '<span>⚡ Lightning resist</span>' : ''}</div>
-      ${pick ? `<h4>${SLOT_LABEL[pick]}: choose</h4><div class="sh-list">${choices.length ? choices.map((id) => { const g = G.GEAR[id], ok = G.canWear(id, ri(), char.anbu_squad), on = eq[pick] === id;
-          return `<div class="sh-it ${on ? 'worn' : ''}"><span class="ic">${gearIconHTML(id, 36, g.icon)}</span><span class="nm"><b>${esc(g.name)}${owned.filter((x) => x === id).length > 1 ? ` ×${owned.filter((x) => x === id).length}` : ''}</b><small>${esc(gearLine(g))}</small></span><span class="buy">${on ? `<button class="btn small ghost" data-off="${pick}">Take off</button>` : ok ? `<button class="btn small primary" data-on="${id}">Equip</button>` : `<small>🔒 ${g.tier === 'anbu' ? 'ANBU only' : 'Chunin+'}</small>`}</span></div>`; }).join('')
-        : `<p class="sub">You don't own anything for this slot yet.</p>`}</div>` : '<p class="sub">Tap a slot to change what you wear.</p>'}
-      <button class="btn primary ge-shop" data-shop>🏪 Visit the Tool Shop</button>`;
-    drawNinjaFit(body.querySelector('canvas'), lookOf(char.appearance, char.gear));
-    body.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { pick = pick === b.dataset.s ? null : b.dataset.s; render(); }));
-    body.querySelectorAll('[data-on]').forEach((b) => (b.onclick = () => equip(pick, b.dataset.on)));
-    body.querySelectorAll('[data-off]').forEach((b) => (b.onclick = () => equip(b.dataset.off, null)));
-    body.querySelector('[data-shop]').onclick = () => { close(); openShop && openShop(); };
-  }
-  render();
-  return { close };
-}
+import*as L from"./net.js?v=a8e194c";import{gearIconHTML as f,emptySlotHTML as T}from"./itemicons.js?v=a8e194c";import*as o from"./engine.js?v=a8e194c";import{lookOf as G,drawNinjaFit as M}from"./sprites.js?v=a8e194c";import{SLOT_LABEL as q,gearLine as R}from"./shop.js?v=a8e194c";const m=l=>String(l??"").replace(/[&<>"']/g,s=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[s]),w=l=>{const s=document.createElement("template");return s.innerHTML=l.trim(),s.content.firstElementChild};function _(l,s="err"){const p=w(`<div class="toast ${s}">${m(l)}</div>`);document.body.appendChild(p),setTimeout(()=>p.remove(),3e3)}function O(l,s,{onChange:p,openShop:v}={}){const r=w(`<div class="ov board-wrap"><div class="scroll board gear"><h3>${f("genin_head",22)} Equipment</h3><div class="ge-body"></div><button class="btn ghost" data-x>Close</button></div></div>`);l.appendChild(r);const $=()=>r.remove();r.querySelector("[data-x]").onclick=$,r.addEventListener("click",i=>{i.target===r&&$()});const c=r.querySelector(".ge-body");let n=null,b=!1;const A=()=>Math.max(0,o.RANKS.indexOf(s.rank));async function y(i,a){if(!b){b=!0;try{Object.assign(s,await L.equipGear(i,a),{_loadedAt:Date.now()}),p&&p(),n=null}catch(d){_(d.message)}b=!1,h()}}function h(){const i=s.gear||{},a=o.gearStats(s),d=s.owned_gear||[],u=t=>{const e=o.GEAR[i[t]];return`<button class="ge-slot s-${t} ${n===t?"sel":""} ${e?"full":""}" data-s="${t}"><small>${q[t]}</small>${e?`<span class="ic">${f(i[t],36,e.icon)}</span><b>${m(e.name)}</b>`:`<span class="ic empty">${T(t)}</span><b>Empty</b>`}</button>`},S=n?[...new Set(d)].filter(t=>o.GEAR[t]&&o.GEAR[t].slot===n):[];c.innerHTML=`<div class="ge-doll">${u("head")}<div class="ge-mid">${u("weapon")}<canvas width="72" height="90"></canvas>${u("arms")}</div>${u("chest")}${u("legs")}</div>
+      <div class="ge-stats"><span>\u{1F6E1}\uFE0F Defence <b>+${a.def}</b></span><span>\u2764\uFE0F Health <b>+${Math.round(a.hp*100)}%</b></span>${a.dodge?`<span>\u{1F4A8} Dodge <b>+${Math.round(a.dodge*100)}%</b></span>`:""}<span>\u2694\uFE0F Weapon jutsu <b>+${Math.round(a.boost*100)}%</b></span>${a.slash?`<span>\u{1F5E1}\uFE0F Sword Slash <b>${a.slash}</b></span>`:""}
+        ${a.fullSet?`<span class="set">\u2728 Full ${m(o.GEAR_SETS[a.fullSet].name)}</span>`:""}${a.poisonImmune?"<span>\u{1F409} Poison immune</span>":""}${a.stunResist?"<span>\u26D1\uFE0F Stun resist</span>":""}${a.lightningResist?"<span>\u26A1 Lightning resist</span>":""}</div>
+      ${n?`<h4>${q[n]}: choose</h4><div class="sh-list">${S.length?S.map(t=>{const e=o.GEAR[t],k=o.canWear(t,A(),s.anbu_squad),E=i[n]===t;return`<div class="sh-it ${E?"worn":""}"><span class="ic">${f(t,36,e.icon)}</span><span class="nm"><b>${m(e.name)}${d.filter(g=>g===t).length>1?` \xD7${d.filter(g=>g===t).length}`:""}</b><small>${m(R(e))}</small></span><span class="buy">${E?`<button class="btn small ghost" data-off="${n}">Take off</button>`:k?`<button class="btn small primary" data-on="${t}">Equip</button>`:`<small>\u{1F512} ${e.tier==="anbu"?"ANBU only":"Chunin+"}</small>`}</span></div>`}).join(""):`<p class="sub">You don't own anything for this slot yet.</p>`}</div>`:'<p class="sub">Tap a slot to change what you wear.</p>'}
+      <button class="btn primary ge-shop" data-shop>\u{1F3EA} Visit the Tool Shop</button>`,M(c.querySelector("canvas"),G(s.appearance,s.gear)),c.querySelectorAll("[data-s]").forEach(t=>t.onclick=()=>{n=n===t.dataset.s?null:t.dataset.s,h()}),c.querySelectorAll("[data-on]").forEach(t=>t.onclick=()=>y(n,t.dataset.on)),c.querySelectorAll("[data-off]").forEach(t=>t.onclick=()=>y(t.dataset.off,null)),c.querySelector("[data-shop]").onclick=()=>{$(),v&&v()}}return h(),{close:$}}export{O as openGear};

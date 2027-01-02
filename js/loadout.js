@@ -1,91 +1,10 @@
-// Pre-fight loadout: 60 seconds to pick which jutsu and items to bring. "Ready" skips the wait.
-import * as net from './net.js';
-import { itemIconHTML } from './itemicons.js';
-import * as G from './engine.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
-const STYLE_ICON = { taijutsu: '👊', bukijutsu: '🗡️', ninjutsu: '🌀', genjutsu: '👁️', bloodline: '🩸', summon: '🐾' };
-
-// opts: { title, sub, deadline (ms timestamp), status() -> extra html (e.g. "opponent is ready"), onReady() }
-export function openLoadout(root, char, opts) {
-  const { known, pick } = G.loadoutMoves(char), slots = char.jutsu_slots || 6;
-  let jutsu = [...pick];
-  let items = Object.keys(G.loadoutItems(char));
-  const owned = char.items || {};
-  if (!items.length) items = Object.keys(G.ITEMS).filter((id) => owned[id] > 0).slice(0, G.ITEM_SLOTS);
-  // v0.23.0 (new-player review): nothing to choose (every jutsu fits and no items owned) -> no prep screen.
-  // Only for solo fights; duels and raids keep it so both sides see the same countdown.
-  if (!opts.edit && !opts.deadline && !opts.status && known.length <= slots && !Object.values(owned).some((n) => n > 0)) {
-    let gone = false; setTimeout(() => { if (!gone) opts.onReady && opts.onReady(); }, 0);
-    return { close: () => { gone = true; }, finish: () => {} };
-  }
-  const el = h(`<div class="ov board-wrap loadout-wrap"><div class="scroll board loadout"><h3>🎒 ${esc(opts.title || 'Prepare for battle')}</h3><div class="lo-body"></div></div></div>`);
-  root.appendChild(el);
-  const body = el.querySelector('.lo-body');
-  let done = false, saving = false;
-  const edit = !!opts.edit, deadline = edit ? Infinity : (opts.deadline || Date.now() + 60000);
-
-  async function finish() {
-    if (done) return; done = true; clearInterval(tick);
-    const btn = body.querySelector('[data-go]'); if (btn) { btn.disabled = true; btn.textContent = 'Ready ✓'; }
-    try { const me = await net.setLoadout(jutsu, items); if (me) Object.assign(char, me, { _loadedAt: Date.now() }); } catch (e) { toast(e.message); }
-    el.remove(); if (edit) toast('Loadout saved. It will be used in your next fights.', 'ok'); opts.onReady && opts.onReady();
-  }
-  // v0.27.2: three saved loadouts belong to the account (characters.loadout.presets), so every device sees them.
-  // Presets saved on this device by v0.26.0/v0.27.1 are moved to the account the first time.
-  const PKEY = 'sr-loadouts-' + (char.id || char.name || 'x');
-  const clean = (o) => { const r = {}; for (const n of [1, 2, 3]) { const v = o && o[n]; if (v && Array.isArray(v.j) && Array.isArray(v.i)) r[n] = { j: v.j.slice(0, 8), i: v.i.slice(0, 3) }; } return r; };
-  let pres = clean((char.loadout && char.loadout.presets) || {});
-  if (!Object.keys(pres).length) { try { const old = clean(JSON.parse(localStorage.getItem(PKEY))); if (Object.keys(old).length) { pres = old; net.setLoadoutPresets(pres).then((me) => { if (me) Object.assign(char, me); localStorage.removeItem(PKEY); }).catch(() => {}); } } catch (e) {} }
-  const presets = () => pres;
-  async function savePresets(next) {
-    const before = pres; pres = next; render();
-    try { const me = await net.setLoadoutPresets(next); if (me) Object.assign(char, me); } catch (e) { pres = before; render(); toast(e.message); }
-  }
-  function render() {
-    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    const jl = char.jutsu || {};
-    body.innerHTML = `${opts.sub ? `<p class="sub">${opts.sub}</p>` : ''}
-      ${edit ? '' : `<div class="lo-timer"><i style="width:${(left / 60) * 100}%"></i><span>⏱ ${left}s</span></div>`}
-      <h4>Jutsu <b>${jutsu.length}/${slots}</b> <small>· Always with you: Focus, Guard${(char.gear || {}).weapon ? ', Sword Slash' : ''}${G.COUNTERS.filter((id) => (char.scrolls || []).includes(id)).map((id) => ', ' + G.MOVES[id].name).join('')}</small></h4>
-      <div class="lo-grid">${known.map((id) => { const m = G.MOVES[id], on = jutsu.includes(id), col = m.element ? G.ELEMENT_INFO[m.element].color : '#7a4a2a';
-        return `<button class="lo-j ${on ? 'on' : ''}" data-j="${id}" style="--c:${col}"><b>${STYLE_ICON[m.style] || ''} ${esc(m.name)}</b><small>${m.ap} AP · ${m.target === 'self' ? 'Self' : m.range[1] === 0 ? 'Around you' : 'Range ' + m.range[1]}${m.aoe ? ' · Area' : ''}${G.cooldownOf(id) ? ' · ⏳' + G.cooldownOf(id) : ''} · Lv ${(jl[id] && jl[id].level) || 1}</small></button>`; }).join('') || '<p class="sub">You know no jutsu yet.</p>'}
-        ${slots < 8 ? '<div class="lo-lock">🔒 <b>+2 jutsu slots</b><small>Premium upgrade, coming soon</small></div>' : ''}</div>
-      <div class="lo-presets"><small>Saved loadouts:</small>${[1, 2, 3].map((n) => { const sv = presets()[n]; return `<span class="lo-slot"><button class="btn small ghost" data-load="${n}" ${sv ? '' : 'disabled'}>${sv ? `📂 ${n} <small>(${sv.j.length} jutsu)</small>` : `${n} empty`}</button><button class="btn small ghost" data-save="${n}" title="Save this loadout in slot ${n}">💾</button></span>`; }).join('')}</div>
-      <h4>Items <b>${items.length}/${G.ITEM_SLOTS}</b> <small>· buy more at the Tool Shop</small></h4>
-      ${Object.keys(G.ITEMS).some((id) => owned[id] > 0) ? `<div class="lo-grid">${Object.entries(G.ITEMS).filter(([id]) => owned[id] > 0).map(([id, it]) => { const n = owned[id] || 0, on = items.includes(id);
-        return `<button class="lo-j it ${on ? 'on' : ''}" data-it="${id}"><b>${itemIconHTML(id, 20, it.icon)} ${esc(it.name)} <em>×${Math.min(n, G.ITEM_STACK)}</em>${n > G.ITEM_STACK ? `<small> (${n} stored, a fight takes ${G.ITEM_STACK})</small>` : ''}</b><small>${it.ap} AP · ${esc(it.desc)}</small></button>`; }).join('')}</div>`
-        : '<p class="sub lo-none">No items yet. Pills, kunai and smoke bombs are sold at the Tool Shop.</p>'}
-      ${opts.status ? `<p class="lo-status">${opts.status()}</p>` : ''}
-      <button class="btn primary lo-go" data-go ${saving ? 'disabled' : ''}>${edit ? '💾 Save loadout' : '⚔️ Ready, fight now!'}</button>${edit ? '<button class="btn ghost lo-cancel" data-cancel>Close without saving</button>' : ''}`;
-    const cx = body.querySelector('[data-cancel]'); if (cx) cx.onclick = () => { done = true; clearInterval(tick); el.remove(); };
-    body.querySelectorAll('[data-j]').forEach((b) => (b.onclick = () => {
-      const id = b.dataset.j;
-      if (jutsu.includes(id)) jutsu = jutsu.filter((x) => x !== id);
-      else if (jutsu.length >= slots) return toast(`You can bring ${slots} jutsu. Remove one first.`);
-      else jutsu.push(id);
-      render();
-    }));
-    body.querySelectorAll('[data-save]').forEach((b) => (b.onclick = () => { savePresets({ ...presets(), [b.dataset.save]: { j: [...jutsu], i: [...items] } }); toast(`Saved as loadout ${b.dataset.save}.`, 'ok'); }));
-    body.querySelectorAll('[data-load]').forEach((b) => (b.onclick = () => { const sv = presets()[b.dataset.load]; if (!sv) return; jutsu = sv.j.filter((id) => known.includes(id)).slice(0, slots); items = sv.i.filter((id) => owned[id] > 0).slice(0, G.ITEM_SLOTS); render(); }));
-    body.querySelectorAll('[data-it]').forEach((b) => (b.onclick = () => {
-      const id = b.dataset.it;
-      if (items.includes(id)) items = items.filter((x) => x !== id);
-      else if (items.length >= G.ITEM_SLOTS) return toast(`You can pack ${G.ITEM_SLOTS} kinds of item.`);
-      else items.push(id);
-      render();
-    }));
-    body.querySelector('[data-go]').onclick = finish;
-  }
-  const tick = setInterval(() => {
-    if (!el.isConnected) { clearInterval(tick); return; }
-    if (Date.now() >= deadline) return finish();
-    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)), t = body.querySelector('.lo-timer');
-    if (t) { t.querySelector('i').style.width = (left / 60) * 100 + '%'; t.querySelector('span').textContent = `⏱ ${left}s`; }
-    const s = body.querySelector('.lo-status'); if (s && opts.status) s.innerHTML = opts.status();
-  }, 500);
-  render();
-  return { close: () => { done = true; clearInterval(tick); el.remove(); }, finish };
-}
+import*as M from"./net.js?v=a8e194c";import{itemIconHTML as P}from"./itemicons.js?v=a8e194c";import*as n from"./engine.js?v=a8e194c";const h=m=>String(m??"").replace(/[&<>"']/g,o=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[o]),L=m=>{const o=document.createElement("template");return o.innerHTML=m.trim(),o.content.firstElementChild};function S(m,o="err"){const l=L(`<div class="toast ${o}">${h(m)}</div>`);document.body.appendChild(l),setTimeout(()=>l.remove(),3500)}const R={taijutsu:"\u{1F44A}",bukijutsu:"\u{1F5E1}\uFE0F",ninjutsu:"\u{1F300}",genjutsu:"\u{1F441}\uFE0F",bloodline:"\u{1FA78}",summon:"\u{1F43E}"};function N(m,o,l){const{known:T,pick:q}=n.loadoutMoves(o),$=o.jutsu_slots||6;let u=[...q],r=Object.keys(n.loadoutItems(o));const b=o.items||{};if(r.length||(r=Object.keys(n.ITEMS).filter(s=>b[s]>0).slice(0,n.ITEM_SLOTS)),!l.edit&&!l.deadline&&!l.status&&T.length<=$&&!Object.values(b).some(s=>s>0)){let s=!1;return setTimeout(()=>{s||l.onReady&&l.onReady()},0),{close:()=>{s=!0},finish:()=>{}}}const y=L(`<div class="ov board-wrap loadout-wrap"><div class="scroll board loadout"><h3>\u{1F392} ${h(l.title||"Prepare for battle")}</h3><div class="lo-body"></div></div></div>`);m.appendChild(y);const d=y.querySelector(".lo-body");let j=!1,C=!1;const g=!!l.edit,E=g?1/0:l.deadline||Date.now()+6e4;async function I(){if(j)return;j=!0,clearInterval(p);const s=d.querySelector("[data-go]");s&&(s.disabled=!0,s.textContent="Ready \u2713");try{const a=await M.setLoadout(u,r);a&&Object.assign(o,a,{_loadedAt:Date.now()})}catch(a){S(a.message)}y.remove(),g&&S("Loadout saved. It will be used in your next fights.","ok"),l.onReady&&l.onReady()}const w="sr-loadouts-"+(o.id||o.name||"x"),O=s=>{const a={};for(const i of[1,2,3]){const e=s&&s[i];e&&Array.isArray(e.j)&&Array.isArray(e.i)&&(a[i]={j:e.j.slice(0,8),i:e.i.slice(0,3)})}return a};let f=O(o.loadout&&o.loadout.presets||{});if(!Object.keys(f).length)try{const s=O(JSON.parse(localStorage.getItem(w)));Object.keys(s).length&&(f=s,M.setLoadoutPresets(f).then(a=>{a&&Object.assign(o,a),localStorage.removeItem(w)}).catch(()=>{}))}catch{}const k=()=>f;async function _(s){const a=f;f=s,v();try{const i=await M.setLoadoutPresets(s);i&&Object.assign(o,i)}catch(i){f=a,v(),S(i.message)}}function v(){const s=Math.max(0,Math.ceil((E-Date.now())/1e3)),a=o.jutsu||{};d.innerHTML=`${l.sub?`<p class="sub">${l.sub}</p>`:""}
+      ${g?"":`<div class="lo-timer"><i style="width:${s/60*100}%"></i><span>\u23F1 ${s}s</span></div>`}
+      <h4>Jutsu <b>${u.length}/${$}</b> <small>\xB7 Always with you: Focus, Guard${(o.gear||{}).weapon?", Sword Slash":""}${n.COUNTERS.filter(e=>(o.scrolls||[]).includes(e)).map(e=>", "+n.MOVES[e].name).join("")}</small></h4>
+      <div class="lo-grid">${T.map(e=>{const t=n.MOVES[e],c=u.includes(e),A=t.element?n.ELEMENT_INFO[t.element].color:"#7a4a2a";return`<button class="lo-j ${c?"on":""}" data-j="${e}" style="--c:${A}"><b>${R[t.style]||""} ${h(t.name)}</b><small>${t.ap} AP \xB7 ${t.target==="self"?"Self":t.range[1]===0?"Around you":"Range "+t.range[1]}${t.aoe?" \xB7 Area":""}${n.cooldownOf(e)?" \xB7 \u23F3"+n.cooldownOf(e):""} \xB7 Lv ${a[e]&&a[e].level||1}</small></button>`}).join("")||'<p class="sub">You know no jutsu yet.</p>'}
+        ${$<8?'<div class="lo-lock">\u{1F512} <b>+2 jutsu slots</b><small>Premium upgrade, coming soon</small></div>':""}</div>
+      <div class="lo-presets"><small>Saved loadouts:</small>${[1,2,3].map(e=>{const t=k()[e];return`<span class="lo-slot"><button class="btn small ghost" data-load="${e}" ${t?"":"disabled"}>${t?`\u{1F4C2} ${e} <small>(${t.j.length} jutsu)</small>`:`${e} empty`}</button><button class="btn small ghost" data-save="${e}" title="Save this loadout in slot ${e}">\u{1F4BE}</button></span>`}).join("")}</div>
+      <h4>Items <b>${r.length}/${n.ITEM_SLOTS}</b> <small>\xB7 buy more at the Tool Shop</small></h4>
+      ${Object.keys(n.ITEMS).some(e=>b[e]>0)?`<div class="lo-grid">${Object.entries(n.ITEMS).filter(([e])=>b[e]>0).map(([e,t])=>{const c=b[e]||0;return`<button class="lo-j it ${r.includes(e)?"on":""}" data-it="${e}"><b>${P(e,20,t.icon)} ${h(t.name)} <em>\xD7${Math.min(c,n.ITEM_STACK)}</em>${c>n.ITEM_STACK?`<small> (${c} stored, a fight takes ${n.ITEM_STACK})</small>`:""}</b><small>${t.ap} AP \xB7 ${h(t.desc)}</small></button>`}).join("")}</div>`:'<p class="sub lo-none">No items yet. Pills, kunai and smoke bombs are sold at the Tool Shop.</p>'}
+      ${l.status?`<p class="lo-status">${l.status()}</p>`:""}
+      <button class="btn primary lo-go" data-go ${C?"disabled":""}>${g?"\u{1F4BE} Save loadout":"\u2694\uFE0F Ready, fight now!"}</button>${g?'<button class="btn ghost lo-cancel" data-cancel>Close without saving</button>':""}`;const i=d.querySelector("[data-cancel]");i&&(i.onclick=()=>{j=!0,clearInterval(p),y.remove()}),d.querySelectorAll("[data-j]").forEach(e=>e.onclick=()=>{const t=e.dataset.j;if(u.includes(t))u=u.filter(c=>c!==t);else{if(u.length>=$)return S(`You can bring ${$} jutsu. Remove one first.`);u.push(t)}v()}),d.querySelectorAll("[data-save]").forEach(e=>e.onclick=()=>{_({...k(),[e.dataset.save]:{j:[...u],i:[...r]}}),S(`Saved as loadout ${e.dataset.save}.`,"ok")}),d.querySelectorAll("[data-load]").forEach(e=>e.onclick=()=>{const t=k()[e.dataset.load];t&&(u=t.j.filter(c=>T.includes(c)).slice(0,$),r=t.i.filter(c=>b[c]>0).slice(0,n.ITEM_SLOTS),v())}),d.querySelectorAll("[data-it]").forEach(e=>e.onclick=()=>{const t=e.dataset.it;if(r.includes(t))r=r.filter(c=>c!==t);else{if(r.length>=n.ITEM_SLOTS)return S(`You can pack ${n.ITEM_SLOTS} kinds of item.`);r.push(t)}v()}),d.querySelector("[data-go]").onclick=I}const p=setInterval(()=>{if(!y.isConnected){clearInterval(p);return}if(Date.now()>=E)return I();const s=Math.max(0,Math.ceil((E-Date.now())/1e3)),a=d.querySelector(".lo-timer");a&&(a.querySelector("i").style.width=s/60*100+"%",a.querySelector("span").textContent=`\u23F1 ${s}s`);const i=d.querySelector(".lo-status");i&&l.status&&(i.innerHTML=l.status())},500);return v(),{close:()=>{j=!0,clearInterval(p),y.remove()},finish:I}}export{N as openLoadout};

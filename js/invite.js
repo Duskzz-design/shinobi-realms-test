@@ -1,98 +1,19 @@
-// Invite a friend (v0.23.0). Matches supabase/p36_invites.sql.
-// Link: shinobirealms.com/?invite=<ninja name>. A brand-new ninja who arrives through it is linked to the inviter.
-// When the new ninja passes the Genin exam (on a saved account), they get 500 ryo and the inviter 1,000 (up to 10 friends).
-import * as net from './net.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
-export const INVITE_FRIEND_RYO = 500, INVITE_HOST_RYO = 1000, INVITE_CAP = 10;
-const KEY = 'sr_invite';
-
-// remember ?invite=<name> from the address (landing page or /play/), for when the ninja is made
-export function captureInvite() {
-  try {
-    const v = new URLSearchParams(location.search).get('invite');
-    if (v && /^[A-Za-z0-9_ ]{3,16}$/.test(v)) localStorage.setItem(KEY, JSON.stringify({ name: v, at: Date.now() }));
-  } catch {}
-}
-function pending() {
-  try { const p = JSON.parse(localStorage.getItem(KEY) || 'null'); return p && Date.now() - p.at < 14 * 864e5 ? p.name : null; } catch { return null; }
-}
-
-export function inviteLink(name) {
-  const base = location.hostname.endsWith('shinobirealms.com') ? location.origin + '/' : location.origin + location.pathname.replace(/play\/?$/, '');
-  return `${base}?invite=${encodeURIComponent(name)}`;
-}
-
-// at game start: link a new ninja to their inviter, then pay the reward if they have reached Genin
-export async function runInvites(char, { queueModal, onRyo }) {
-  const p = pending();
-  if (p) {
-    try {
-      const r = await net.inviteJoin(p);
-      if (r && r.ok) {
-        queueModal(`<div class="dp-ico">🤝</div><h3>Welcome, friend of ${esc(r.inviter)}!</h3>
-          <p>You joined Shinobi Realms through <b>${esc(r.inviter)}</b>'s invite.</p>
-          <p>Pass the <b>Genin exam</b> and you get <b>💰 ${INVITE_FRIEND_RYO} ryo</b>, and ${esc(r.inviter)} gets a reward too.</p>
-          ${char.trial ? '<p class="sub">Save your ninja (free) before the exam so the reward can be paid.</p>' : ''}`);
-      }
-      if (r && (r.ok || r.why !== 'no_ninja')) localStorage.removeItem(KEY);
-    } catch {}
-  }
-  try {
-    const c = await net.inviteCheck();
-    if (c && c.paid) {
-      if (typeof c.total === 'number') onRyo(c.total);
-      queueModal(`<div class="dp-ico">🤝</div><h3>Invite reward!</h3>
-        <p>You became a Genin, so your invite from <b>${esc(c.inviter || 'a friend')}</b> paid off.</p>
-        <p>You got <b>💰 ${c.ryo} ryo</b>${c.inviter && c.inviter_paid ? `, and ${esc(c.inviter)} got ${INVITE_HOST_RYO.toLocaleString('en-GB')} ryo` : ''}.</p>`);
-    }
-  } catch {}
-}
-
-// Menu → Invite friends
-export function openInvite(root, char, { onSave } = {}) {
-  const el = h(`<div class="ov board-wrap"><div class="scroll board shop invite"><h3>🤝 Invite friends</h3><div class="iv-body"><p class="sub">Loading…</p></div><button class="btn ghost" data-x>Close</button></div></div>`);
-  root.appendChild(el);
-  const close = () => el.remove();
-  el.querySelector('[data-x]').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const body = el.querySelector('.iv-body');
-  const how = `<ol class="iv-how">
+import*as v from"./net.js?v=a8e194c";const a=t=>String(t??"").replace(/[&<>"']/g,n=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[n]),h=t=>{const n=document.createElement("template");return n.innerHTML=t.trim(),n.content.firstElementChild};function y(t,n="err"){const s=h(`<div class="toast ${n}">${a(t)}</div>`);document.body.appendChild(s),setTimeout(()=>s.remove(),3500)}const m=500,f=1e3,S=10,u="sr_invite";function w(){try{const t=new URLSearchParams(location.search).get("invite");t&&/^[A-Za-z0-9_ ]{3,16}$/.test(t)&&localStorage.setItem(u,JSON.stringify({name:t,at:Date.now()}))}catch{}}function g(){try{const t=JSON.parse(localStorage.getItem(u)||"null");return t&&Date.now()-t.at<14*864e5?t.name:null}catch{return null}}function $(t){return`${location.hostname.endsWith("shinobirealms.com")?location.origin+"/":location.origin+location.pathname.replace(/play\/?$/,"")}?invite=${encodeURIComponent(t)}`}async function k(t,{queueModal:n,onRyo:s}){const o=g();if(o)try{const e=await v.inviteJoin(o);e&&e.ok&&n(`<div class="dp-ico">\u{1F91D}</div><h3>Welcome, friend of ${a(e.inviter)}!</h3>
+          <p>You joined Shinobi Realms through <b>${a(e.inviter)}</b>'s invite.</p>
+          <p>Pass the <b>Genin exam</b> and you get <b>\u{1F4B0} ${m} ryo</b>, and ${a(e.inviter)} gets a reward too.</p>
+          ${t.trial?'<p class="sub">Save your ninja (free) before the exam so the reward can be paid.</p>':""}`),e&&(e.ok||e.why!=="no_ninja")&&localStorage.removeItem(u)}catch{}try{const e=await v.inviteCheck();e&&e.paid&&(typeof e.total=="number"&&s(e.total),n(`<div class="dp-ico">\u{1F91D}</div><h3>Invite reward!</h3>
+        <p>You became a Genin, so your invite from <b>${a(e.inviter||"a friend")}</b> paid off.</p>
+        <p>You got <b>\u{1F4B0} ${e.ryo} ryo</b>${e.inviter&&e.inviter_paid?`, and ${a(e.inviter)} got ${f.toLocaleString("en-GB")} ryo`:""}.</p>`))}catch{}}function I(t,n,{onSave:s}={}){const o=h('<div class="ov board-wrap"><div class="scroll board shop invite"><h3>\u{1F91D} Invite friends</h3><div class="iv-body"><p class="sub">Loading\u2026</p></div><button class="btn ghost" data-x>Close</button></div></div>');t.appendChild(o);const e=()=>o.remove();o.querySelector("[data-x]").onclick=e,o.addEventListener("click",i=>{i.target===o&&e()});const r=o.querySelector(".iv-body"),b=`<ol class="iv-how">
       <li>Send your friend your invite link.</li>
       <li>They make a new ninja through it and play.</li>
-      <li>When they pass the <b>Genin exam</b>, they get <b>💰 ${INVITE_FRIEND_RYO} ryo</b> and you get <b>💰 ${INVITE_HOST_RYO.toLocaleString('en-GB')} ryo</b>.</li>
-    </ol>`;
-  (async () => {
-    let s;
-    try { s = await net.inviteStatus(); } catch (e) { body.innerHTML = `<p class="sub">Invites aren't open on this server yet.</p>`; return; }
-    if (!s) { body.innerHTML = '<p class="sub">Could not load your invites.</p>'; return; }
-    if (s.trial || char.trial) {
-      body.innerHTML = `<p>Bring your friends to the hidden villages and you both earn ryo.</p>${how}
+      <li>When they pass the <b>Genin exam</b>, they get <b>\u{1F4B0} ${m} ryo</b> and you get <b>\u{1F4B0} ${f.toLocaleString("en-GB")} ryo</b>.</li>
+    </ol>`;(async()=>{let i;try{i=await v.inviteStatus()}catch{r.innerHTML=`<p class="sub">Invites aren't open on this server yet.</p>`;return}if(!i){r.innerHTML='<p class="sub">Could not load your invites.</p>';return}if(i.trial||n.trial){r.innerHTML=`<p>Bring your friends to the hidden villages and you both earn ryo.</p>${b}
         <p class="iv-note">You're on a free trial. <b>Save your ninja</b> (free) to get your own invite link.</p>
-        ${onSave ? '<button class="btn primary" data-save>Save my ninja</button>' : ''}`;
-      body.querySelector('[data-save]')?.addEventListener('click', () => { close(); onSave(); });
-      return;
-    }
-    const link = inviteLink(s.name), friends = s.friends || [];
-    body.innerHTML = `<p>Bring your friends to the hidden villages and you both earn ryo.</p>${how}
+        ${s?'<button class="btn primary" data-save>Save my ninja</button>':""}`,r.querySelector("[data-save]")?.addEventListener("click",()=>{e(),s()});return}const c=$(i.name),d=i.friends||[];r.innerHTML=`<p>Bring your friends to the hidden villages and you both earn ryo.</p>${b}
       <label class="iv-lab">Your invite link</label>
-      <div class="iv-link"><input readonly value="${esc(link)}" aria-label="Your invite link"><button class="btn primary" data-copy>Copy</button></div>
-      ${navigator.share ? '<button class="btn" data-share>📤 Share…</button>' : ''}
-      <p class="sub">Rewards for up to ${s.cap} friends. Your friend must be new to the game and save their ninja.</p>
-      <h4>Your friends (${friends.length})${s.paid ? ` · ${s.paid} rewarded` : ''}</h4>
-      ${friends.length ? `<div class="iv-list">${friends.map((f) => `<div class="iv-f"><b>${esc(f.name)}</b><small>Lv ${f.level} · ${esc(f.rank)}</small><i>${f.paid ? '✅ Rewarded' : '⏳ Not Genin yet'}</i></div>`).join('')}</div>`
-        : '<p class="sub">No friends yet. Share your link to start.</p>'}
-      ${s.invited_by ? `<p class="sub">You were invited by <b>${esc(s.invited_by)}</b>.</p>` : ''}`;
-    const inp = body.querySelector('input');
-    inp.onclick = () => inp.select();
-    body.querySelector('[data-copy]').onclick = async () => {
-      try { await navigator.clipboard.writeText(link); toast('Link copied. Send it to a friend!', 'ok'); }
-      catch { inp.select(); toast('Select the link and copy it.', 'ok'); }
-    };
-    body.querySelector('[data-share]')?.addEventListener('click', () => {
-      navigator.share({ title: 'Shinobi Realms', text: `Join me in Shinobi Realms, a free ninja MMORPG in your browser. We both get ryo when you reach Genin!`, url: link }).catch(() => {});
-    });
-  })();
-}
+      <div class="iv-link"><input readonly value="${a(c)}" aria-label="Your invite link"><button class="btn primary" data-copy>Copy</button></div>
+      ${navigator.share?'<button class="btn" data-share>\u{1F4E4} Share\u2026</button>':""}
+      <p class="sub">Rewards for up to ${i.cap} friends. Your friend must be new to the game and save their ninja.</p>
+      <h4>Your friends (${d.length})${i.paid?` \xB7 ${i.paid} rewarded`:""}</h4>
+      ${d.length?`<div class="iv-list">${d.map(l=>`<div class="iv-f"><b>${a(l.name)}</b><small>Lv ${l.level} \xB7 ${a(l.rank)}</small><i>${l.paid?"\u2705 Rewarded":"\u23F3 Not Genin yet"}</i></div>`).join("")}</div>`:'<p class="sub">No friends yet. Share your link to start.</p>'}
+      ${i.invited_by?`<p class="sub">You were invited by <b>${a(i.invited_by)}</b>.</p>`:""}`;const p=r.querySelector("input");p.onclick=()=>p.select(),r.querySelector("[data-copy]").onclick=async()=>{try{await navigator.clipboard.writeText(c),y("Link copied. Send it to a friend!","ok")}catch{p.select(),y("Select the link and copy it.","ok")}},r.querySelector("[data-share]")?.addEventListener("click",()=>{navigator.share({title:"Shinobi Realms",text:"Join me in Shinobi Realms, a free ninja MMORPG in your browser. We both get ryo when you reach Genin!",url:c}).catch(()=>{})})})()}export{S as INVITE_CAP,m as INVITE_FRIEND_RYO,f as INVITE_HOST_RYO,w as captureInvite,$ as inviteLink,I as openInvite,k as runInvites};

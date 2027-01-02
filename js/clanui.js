@@ -1,134 +1,50 @@
-// Ninja clans (v0.21.0). CEO choices: Chunin+ to found one, 10,000 ryo, up to 20 members, any village,
-// leader invites and promotes officers. Plus a clan bank, the War Banner perk, weekly clan goals and clan chat.
-import * as net from './net.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
-const n = (x) => Number(x || 0).toLocaleString('en-GB');
-export const EMBLEMS = { scroll: '📜', dragon: '🐉', fox: '🦊', wolf: '🐺', eagle: '🦅', moon: '🌙', fire: '🔥', wave: '🌊', bolt: '⚡', leaf: '🍃', blade: '🗡️', blossom: '🌸' };
-export const emblemOf = (k) => EMBLEMS[k] || '📜';
-export const CLAN_PRICE = 10000, BANNER_PRICE = 15000, TEA_PRICE = 12000, SHRINE_PRICE = 20000;
-const ROLE = { leader: '👑 Leader', officer: '⭐ Officer', member: 'Member' };
-const ago = (iso) => { const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000); return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
-
-export function openClan(root, char, { onChange, openProfile } = {}) {
-  const el = h(`<div class="ov board-wrap"><div class="scroll board shop clan"><h3>🏯 Clan</h3><div class="cl-body"><p class="sub">Loading…</p></div><button class="btn ghost" data-x>Close</button></div></div>`);
-  root.appendChild(el);
-  const close = () => el.remove();
-  el.querySelector('[data-x]').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const body = el.querySelector('.cl-body');
-  let data = null, perks = null, tab = 'home', busy = false, lb = null;
-  const changed = (d) => { data = d; if (d && d.perks) perks = d.perks; if (typeof d.ryo === 'number') char.ryo = d.ryo; char.clan = d.clan ? { id: d.clan.id, tag: d.clan.tag, name: d.clan.name, emblem: d.clan.emblem, role: d.me } : null; onChange && onChange(); render(); };
-  async function run(fn, ok) {
-    if (busy) return; busy = true;
-    try { changed(await fn()); if (ok) toast(ok, 'ok'); if (data && data.clan && !perks) { try { perks = await net.clanPerks(); render(); } catch {} } } catch (e) { toast(e.message); } finally { busy = false; }
-  }
-  async function load() {
-    try { changed(await net.clanMy()); if (data && data.clan) { try { perks = await net.clanPerks(); } catch { perks = null; } render(); } }
-    catch (e) { body.innerHTML = `<p class="sub">Clans aren't open on this server yet. (${esc(e.message)})</p>`; }
-  }
-
-  // v0.23.0 clan perks: Tea House (energy) and Bloodline Shrine (better odds of one bloodline)
-  function perksHTML(k, staff) {
-    const tea = perks.teahouse_until && Date.parse(perks.teahouse_until) > Date.now(), when = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    return `<div class="cl-perk ${tea ? 'on' : ''}"><b>🍵 Tea House</b><small>${tea ? `Open! Every member's energy refills 15% faster until ${when(perks.teahouse_until)}.` : 'Every member\'s energy refills 15% faster for 7 days.'}</small>
-        ${staff ? `<button class="btn small primary" data-tea ${k.bank < TEA_PRICE ? 'disabled' : ''}>${tea ? 'Add 7 days' : 'Open'} · ${n(TEA_PRICE)} ryo from the bank</button>` : ''}</div>
-      <div class="cl-perk ${perks.shrine ? 'on' : ''}"><b>🧬 Bloodline Shrine</b><small>${perks.shrine ? `Dedicated to <b>${esc(perks.shrine_label || perks.shrine)}</b>. Members are more likely to awaken it at the Genin and Chunin exams.` : 'Dedicate your clan to one bloodline: members become more likely to awaken it at the Genin and Chunin exams.'}</small>
-        ${staff ? `<form class="cl-shrine"><select aria-label="Bloodline">${(perks.choices || []).map((b) => `<option value="${esc(b.id)}" ${b.id === perks.shrine ? 'selected' : ''}>${esc(b.tier)} · ${esc(b.label)}</option>`).join('')}</select>
-          <button class="btn small primary" ${k.bank < SHRINE_PRICE ? 'disabled' : ''}>${perks.shrine ? 'Rededicate' : 'Dedicate'} · ${n(SHRINE_PRICE)} ryo</button></form>` : ''}</div>`;
-  }
-  // v0.34.0 clan leaderboard: fights won by each clan's members this week; the top 3 of last week are paid into their banks
-  const rows = (list, mine) => (list || []).map((c, i) => `<div class="cl-m ${c.clan === mine ? 'on' : ''}"><b>${['🥇', '🥈', '🥉'][i] || i + 1 + '.'}</b> <span class="cl-emb sm">${emblemOf(c.emblem)}</span>
-      <span>${esc(c.name)} <span class="cl-tag">[${esc(c.tag)}]</span></span><small>${c.size} members · <b>${n(c.score)}</b> wins</small></div>`).join('') || '<p class="sub">No wins counted yet.</p>';
-  function rankHTML() {
-    if (!lb) return '<p class="sub">Loading the ranking…</p>';
-    const p = lb.prizes || [6000, 4000, 2000];
-    return `<h4>This week <small>ends ${new Date(lb.week_ends).toLocaleDateString('en-GB', { weekday: 'long' })}</small></h4>${rows(lb.this_week, lb.mine)}
-      <h4>Last week</h4>${rows(lb.last_week, lb.mine)}
-      <p class="sub">A clan's score is the fights its members win in the week (missions, quests, lessons). The top 3 of each week win ${n(p[0])}, ${n(p[1])} and ${n(p[2])} ryo for the clan bank (at least 5 wins to qualify).</p>`;
-  }
-  async function loadRank() {
-    try { lb = await net.clanLeaderboard(); changed(await net.clanMy()); } catch (e) { toast(e.message); lb = { this_week: [], last_week: [], mine: null }; }
-    if (tab === 'rank') render();
-  }
-  function render() {
-    if (!data) return;
-    if (!data.clan) return renderNone();
-    const k = data.clan, me = data.me, lead = me === 'leader', staff = me !== 'member';
-    const banner = k.banner_until && Date.parse(k.banner_until) > Date.now();
-    body.innerHTML = `
-      <div class="cl-head"><span class="cl-emb">${emblemOf(k.emblem)}</span><div><b class="cl-name">${esc(k.name)} <span class="cl-tag">[${esc(k.tag)}]</span></b>
-        <small>${k.motto ? `"${esc(k.motto)}" · ` : ''}${k.size}/${k.max} members · you are ${ROLE[me]}</small></div></div>
-      <div class="cl-tabs">${[['home', '🏠 Clan'], ['members', '👥 Members'], ['rank', '🏆 Ranking'], ['log', '📜 Log']].map(([id, l]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="cl-pane">${tab === 'home' ? `
-        <div class="cl-bank"><div>🏦 Clan bank: <b>${n(k.bank)} ryo</b></div>
+import*as d from"./net.js?v=a8e194c";const t=b=>String(b??"").replace(/[&<>"']/g,l=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[l]),B=b=>{const l=document.createElement("template");return l.innerHTML=b.trim(),l.content.firstElementChild};function D(b,l="err"){const v=B(`<div class="toast ${l}">${t(b)}</div>`);document.body.appendChild(v),setTimeout(()=>v.remove(),3500)}const m=b=>Number(b||0).toLocaleString("en-GB"),N={scroll:"\u{1F4DC}",dragon:"\u{1F409}",fox:"\u{1F98A}",wolf:"\u{1F43A}",eagle:"\u{1F985}",moon:"\u{1F319}",fire:"\u{1F525}",wave:"\u{1F30A}",bolt:"\u26A1",leaf:"\u{1F343}",blade:"\u{1F5E1}\uFE0F",blossom:"\u{1F338}"},_=b=>N[b]||"\u{1F4DC}",E=1e4,H=15e3,I=12e3,O=2e4,G={leader:"\u{1F451} Leader",officer:"\u2B50 Officer",member:"Member"},J=b=>{const l=Math.max(0,(Date.now()-Date.parse(b))/1e3);return l<90?"just now":l<5400?`${Math.round(l/60)} min ago`:l<129600?`${Math.round(l/3600)} h ago`:`${Math.round(l/86400)} days ago`};function X(b,l,{onChange:v,openProfile:x}={}){const f=B('<div class="ov board-wrap"><div class="scroll board shop clan"><h3>\u{1F3EF} Clan</h3><div class="cl-body"><p class="sub">Loading\u2026</p></div><button class="btn ghost" data-x>Close</button></div></div>');b.appendChild(f);const T=()=>f.remove();f.querySelector("[data-x]").onclick=T,f.addEventListener("click",a=>{a.target===f&&T()});const c=f.querySelector(".cl-body");let o=null,r=null,y="home",S=!1,$=null;const C=a=>{o=a,a&&a.perks&&(r=a.perks),typeof a.ryo=="number"&&(l.ryo=a.ryo),l.clan=a.clan?{id:a.clan.id,tag:a.clan.tag,name:a.clan.name,emblem:a.clan.emblem,role:a.me}:null,v&&v(),g()};async function h(a,i){if(!S){S=!0;try{if(C(await a()),i&&D(i,"ok"),o&&o.clan&&!r)try{r=await d.clanPerks(),g()}catch{}}catch(n){D(n.message)}finally{S=!1}}}async function P(){try{if(C(await d.clanMy()),o&&o.clan){try{r=await d.clanPerks()}catch{r=null}g()}}catch(a){c.innerHTML=`<p class="sub">Clans aren't open on this server yet. (${t(a.message)})</p>`}}function z(a,i){const n=r.teahouse_until&&Date.parse(r.teahouse_until)>Date.now();return`<div class="cl-perk ${n?"on":""}"><b>\u{1F375} Tea House</b><small>${n?`Open! Every member's energy refills 15% faster until ${(p=>new Date(p).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))(r.teahouse_until)}.`:"Every member's energy refills 15% faster for 7 days."}</small>
+        ${i?`<button class="btn small primary" data-tea ${a.bank<I?"disabled":""}>${n?"Add 7 days":"Open"} \xB7 ${m(I)} ryo from the bank</button>`:""}</div>
+      <div class="cl-perk ${r.shrine?"on":""}"><b>\u{1F9EC} Bloodline Shrine</b><small>${r.shrine?`Dedicated to <b>${t(r.shrine_label||r.shrine)}</b>. Members are more likely to awaken it at the Genin and Chunin exams.`:"Dedicate your clan to one bloodline: members become more likely to awaken it at the Genin and Chunin exams."}</small>
+        ${i?`<form class="cl-shrine"><select aria-label="Bloodline">${(r.choices||[]).map(p=>`<option value="${t(p.id)}" ${p.id===r.shrine?"selected":""}>${t(p.tier)} \xB7 ${t(p.label)}</option>`).join("")}</select>
+          <button class="btn small primary" ${a.bank<O?"disabled":""}>${r.shrine?"Rededicate":"Dedicate"} \xB7 ${m(O)} ryo</button></form>`:""}</div>`}const R=(a,i)=>(a||[]).map((n,u)=>`<div class="cl-m ${n.clan===i?"on":""}"><b>${["\u{1F947}","\u{1F948}","\u{1F949}"][u]||u+1+"."}</b> <span class="cl-emb sm">${_(n.emblem)}</span>
+      <span>${t(n.name)} <span class="cl-tag">[${t(n.tag)}]</span></span><small>${n.size} members \xB7 <b>${m(n.score)}</b> wins</small></div>`).join("")||'<p class="sub">No wins counted yet.</p>';function F(){if(!$)return'<p class="sub">Loading the ranking\u2026</p>';const a=$.prizes||[6e3,4e3,2e3];return`<h4>This week <small>ends ${new Date($.week_ends).toLocaleDateString("en-GB",{weekday:"long"})}</small></h4>${R($.this_week,$.mine)}
+      <h4>Last week</h4>${R($.last_week,$.mine)}
+      <p class="sub">A clan's score is the fights its members win in the week (missions, quests, lessons). The top 3 of each week win ${m(a[0])}, ${m(a[1])} and ${m(a[2])} ryo for the clan bank (at least 5 wins to qualify).</p>`}async function W(){try{$=await d.clanLeaderboard(),C(await d.clanMy())}catch(a){D(a.message),$={this_week:[],last_week:[],mine:null}}y==="rank"&&g()}function g(){if(!o)return;if(!o.clan)return Y();const a=o.clan,i=o.me,n=i==="leader",u=i!=="member",p=a.banner_until&&Date.parse(a.banner_until)>Date.now();c.innerHTML=`
+      <div class="cl-head"><span class="cl-emb">${_(a.emblem)}</span><div><b class="cl-name">${t(a.name)} <span class="cl-tag">[${t(a.tag)}]</span></b>
+        <small>${a.motto?`"${t(a.motto)}" \xB7 `:""}${a.size}/${a.max} members \xB7 you are ${G[i]}</small></div></div>
+      <div class="cl-tabs">${[["home","\u{1F3E0} Clan"],["members","\u{1F465} Members"],["rank","\u{1F3C6} Ranking"],["log","\u{1F4DC} Log"]].map(([e,s])=>`<button data-tab="${e}" class="${y===e?"on":""}">${s}</button>`).join("")}</div>
+      <div class="cl-pane">${y==="home"?`
+        <div class="cl-bank"><div>\u{1F3E6} Clan bank: <b>${m(a.bank)} ryo</b></div>
           <form class="cl-don"><input type="number" min="1" step="1" placeholder="Ryo" aria-label="Ryo to donate" required><button class="btn small">Donate</button></form>
-          <small>You have ${n(char.ryo)} ryo. Donations can't be taken back out; the bank pays for clan perks.</small></div>
-        <div class="cl-perk ${banner ? 'on' : ''}"><b>🚩 War Banner</b><small>${banner ? `Flying! Every member gets +10% mission XP and ryo until ${new Date(k.banner_until).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Every member gets +10% mission XP and ryo for 7 days.'}</small>
-          ${staff ? `<button class="btn small primary" data-banner ${k.bank < BANNER_PRICE ? 'disabled' : ''}>${banner ? 'Add 7 days' : 'Raise'} · ${n(BANNER_PRICE)} ryo from the bank</button>` : ''}</div>
-        ${perks ? perksHTML(k, staff) : ''}
-        <h4>Weekly goals <small>new goals ${new Date(data.week_ends).toLocaleDateString('en-GB', { weekday: 'long' })}</small></h4>
-        ${(data.goals || []).map((g) => { const pct = Math.min(100, Math.round(100 * g.progress / g.target)); return `<div class="cl-goal ${g.done ? 'done' : ''}">
-          <div><b>${g.done ? '✅ ' : ''}${esc(g.label)}</b><small>${n(Math.min(g.progress, g.target))} / ${n(g.target)} · reward ${n(g.reward)} ryo to the bank</small></div>
-          <div class="cl-bar"><i style="width:${pct}%"></i></div></div>`; }).join('')}
-        <p class="sub">Every member's wins count. Chat with your clan in the <b>Clan</b> tab of the chat box.</p>` : tab === 'members' ? `
-        ${staff ? `<form class="cl-inv"><input maxlength="20" placeholder="Ninja name" aria-label="Ninja to invite" required><button class="btn small primary" ${k.size >= k.max ? 'disabled' : ''}>Invite</button></form>
-          ${(data.invited || []).length ? `<small class="sub">Invited: ${data.invited.map(esc).join(', ')}</small>` : ''}` : ''}
-        <div class="cl-mem">${(data.members || []).map((m) => `<div class="cl-m">
-          <span class="dot ${m.online ? 'on' : ''}" title="${m.online ? 'Online' : 'Offline'}"></span>
-          <button class="lnk" data-prof="${esc(m.user_id)}">${esc(m.name)}</button><small>Lv ${m.level} ${esc(m.rank)} · ${ROLE[m.role]}</small>
-          ${m.user_id === char.user_id ? '' : `<span class="cl-act">
-            ${lead && m.role === 'member' ? `<button class="btn tiny" data-do="promote" data-u="${esc(m.user_id)}">Make officer</button>` : ''}
-            ${lead && m.role === 'officer' ? `<button class="btn tiny" data-do="demote" data-u="${esc(m.user_id)}">Make member</button>` : ''}
-            ${lead ? `<button class="btn tiny" data-do="leader" data-u="${esc(m.user_id)}" data-n="${esc(m.name)}">Make leader</button>` : ''}
-            ${lead || (me === 'officer' && m.role === 'member') ? `<button class="btn tiny danger" data-do="kick" data-u="${esc(m.user_id)}" data-n="${esc(m.name)}">Remove</button>` : ''}</span>`}
-        </div>`).join('')}</div>
-        <button class="btn small danger" data-leave>${lead && k.size === 1 ? 'Close the clan' : 'Leave the clan'}</button>` : tab === 'rank' ? rankHTML() : `
-        <div class="cl-log">${(data.log || []).map((l) => `<p><small>${ago(l.at)}</small> ${esc(l.text)}</p>`).join('') || '<p class="sub">Nothing yet.</p>'}</div>`}
-      </div>`;
-    body.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; render(); if (tab === 'rank') loadRank(); }));
-    const don = body.querySelector('.cl-don');
-    if (don) don.onsubmit = (e) => { e.preventDefault(); const v = Math.floor(+don.querySelector('input').value); if (v > 0) run(() => net.clanDonate(v), `Donated ${n(v)} ryo.`); };
-    const bn = body.querySelector('[data-banner]'); if (bn) bn.onclick = () => run(() => net.clanBanner(), 'The War Banner is flying!');
-    const th = body.querySelector('[data-tea]'); if (th) th.onclick = () => run(() => net.clanTeahouse(), 'The Tea House is open!');
-    const sf = body.querySelector('.cl-shrine'); if (sf) sf.onsubmit = (e) => { e.preventDefault(); const v = sf.querySelector('select').value; if (v) run(() => net.clanShrine(v), 'The shrine is dedicated.'); };
-    const inv = body.querySelector('.cl-inv');
-    if (inv) inv.onsubmit = (e) => { e.preventDefault(); const v = inv.querySelector('input').value.trim(); if (v) run(() => net.clanInvite(v), `Invitation sent to ${v}.`); };
-    body.querySelectorAll('[data-prof]').forEach((b) => (b.onclick = () => openProfile && openProfile(b.dataset.prof)));
-    let armed = null;
-    body.querySelectorAll('[data-do]').forEach((b) => (b.onclick = () => {
-      const a = b.dataset.do;
-      if ((a === 'kick' || a === 'leader') && armed !== b) { armed = b; b.textContent = a === 'kick' ? `Remove ${b.dataset.n}?` : `Hand over to ${b.dataset.n}?`; return; }
-      run(() => net.clanManage(b.dataset.u, a));
-    }));
-    const lv = body.querySelector('[data-leave]');
-    if (lv) lv.onclick = () => { if (armed !== lv) { armed = lv; lv.textContent = 'Tap again to confirm'; return; } run(() => net.clanLeave(), 'You left the clan.'); };
-  }
-
-  function renderNone() {
-    const canFound = ['Chunin', 'Jonin'].includes(char.rank);
-    body.innerHTML = `
+          <small>You have ${m(l.ryo)} ryo. Donations can't be taken back out; the bank pays for clan perks.</small></div>
+        <div class="cl-perk ${p?"on":""}"><b>\u{1F6A9} War Banner</b><small>${p?`Flying! Every member gets +10% mission XP and ryo until ${new Date(a.banner_until).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}.`:"Every member gets +10% mission XP and ryo for 7 days."}</small>
+          ${u?`<button class="btn small primary" data-banner ${a.bank<H?"disabled":""}>${p?"Add 7 days":"Raise"} \xB7 ${m(H)} ryo from the bank</button>`:""}</div>
+        ${r?z(a,u):""}
+        <h4>Weekly goals <small>new goals ${new Date(o.week_ends).toLocaleDateString("en-GB",{weekday:"long"})}</small></h4>
+        ${(o.goals||[]).map(e=>{const s=Math.min(100,Math.round(100*e.progress/e.target));return`<div class="cl-goal ${e.done?"done":""}">
+          <div><b>${e.done?"\u2705 ":""}${t(e.label)}</b><small>${m(Math.min(e.progress,e.target))} / ${m(e.target)} \xB7 reward ${m(e.reward)} ryo to the bank</small></div>
+          <div class="cl-bar"><i style="width:${s}%"></i></div></div>`}).join("")}
+        <p class="sub">Every member's wins count. Chat with your clan in the <b>Clan</b> tab of the chat box.</p>`:y==="members"?`
+        ${u?`<form class="cl-inv"><input maxlength="20" placeholder="Ninja name" aria-label="Ninja to invite" required><button class="btn small primary" ${a.size>=a.max?"disabled":""}>Invite</button></form>
+          ${(o.invited||[]).length?`<small class="sub">Invited: ${o.invited.map(t).join(", ")}</small>`:""}`:""}
+        <div class="cl-mem">${(o.members||[]).map(e=>`<div class="cl-m">
+          <span class="dot ${e.online?"on":""}" title="${e.online?"Online":"Offline"}"></span>
+          <button class="lnk" data-prof="${t(e.user_id)}">${t(e.name)}</button><small>Lv ${e.level} ${t(e.rank)} \xB7 ${G[e.role]}</small>
+          ${e.user_id===l.user_id?"":`<span class="cl-act">
+            ${n&&e.role==="member"?`<button class="btn tiny" data-do="promote" data-u="${t(e.user_id)}">Make officer</button>`:""}
+            ${n&&e.role==="officer"?`<button class="btn tiny" data-do="demote" data-u="${t(e.user_id)}">Make member</button>`:""}
+            ${n?`<button class="btn tiny" data-do="leader" data-u="${t(e.user_id)}" data-n="${t(e.name)}">Make leader</button>`:""}
+            ${n||i==="officer"&&e.role==="member"?`<button class="btn tiny danger" data-do="kick" data-u="${t(e.user_id)}" data-n="${t(e.name)}">Remove</button>`:""}</span>`}
+        </div>`).join("")}</div>
+        <button class="btn small danger" data-leave>${n&&a.size===1?"Close the clan":"Leave the clan"}</button>`:y==="rank"?F():`
+        <div class="cl-log">${(o.log||[]).map(e=>`<p><small>${J(e.at)}</small> ${t(e.text)}</p>`).join("")||'<p class="sub">Nothing yet.</p>'}</div>`}
+      </div>`,c.querySelectorAll("[data-tab]").forEach(e=>e.onclick=()=>{y=e.dataset.tab,g(),y==="rank"&&W()});const L=c.querySelector(".cl-don");L&&(L.onsubmit=e=>{e.preventDefault();const s=Math.floor(+L.querySelector("input").value);s>0&&h(()=>d.clanDonate(s),`Donated ${m(s)} ryo.`)});const j=c.querySelector("[data-banner]");j&&(j.onclick=()=>h(()=>d.clanBanner(),"The War Banner is flying!"));const A=c.querySelector("[data-tea]");A&&(A.onclick=()=>h(()=>d.clanTeahouse(),"The Tea House is open!"));const M=c.querySelector(".cl-shrine");M&&(M.onsubmit=e=>{e.preventDefault();const s=M.querySelector("select").value;s&&h(()=>d.clanShrine(s),"The shrine is dedicated.")});const q=c.querySelector(".cl-inv");q&&(q.onsubmit=e=>{e.preventDefault();const s=q.querySelector("input").value.trim();s&&h(()=>d.clanInvite(s),`Invitation sent to ${s}.`)}),c.querySelectorAll("[data-prof]").forEach(e=>e.onclick=()=>x&&x(e.dataset.prof));let w=null;c.querySelectorAll("[data-do]").forEach(e=>e.onclick=()=>{const s=e.dataset.do;if((s==="kick"||s==="leader")&&w!==e){w=e,e.textContent=s==="kick"?`Remove ${e.dataset.n}?`:`Hand over to ${e.dataset.n}?`;return}h(()=>d.clanManage(e.dataset.u,s))});const k=c.querySelector("[data-leave]");k&&(k.onclick=()=>{if(w!==k){w=k,k.textContent="Tap again to confirm";return}h(()=>d.clanLeave(),"You left the clan.")})}function Y(){const a=["Chunin","Jonin"].includes(l.rank);c.innerHTML=`
       <p class="sub">A clan is a group of up to <b>20 ninja</b> from any village. Clans share a chat, a <b>bank</b>, weekly <b>goals</b> and the <b>War Banner</b>, which gives every member +10% mission XP and ryo.</p>
       <h4>Invitations</h4>
-      ${(data.invites || []).length ? data.invites.map((i) => `<div class="cl-invite"><span class="cl-emb sm">${emblemOf(i.emblem)}</span>
-        <div><b>${esc(i.name)} <span class="cl-tag">[${esc(i.tag)}]</span></b><small>${i.motto ? `"${esc(i.motto)}" · ` : ''}${i.members}/20 members · invited by ${esc(i.by || '?')}</small></div>
-        <button class="btn small primary" data-yes="${esc(i.clan)}">Join</button><button class="btn small ghost" data-no="${esc(i.clan)}">No thanks</button></div>`).join('')
-        : '<p class="sub">No invitations yet. Ask a clan leader or officer to invite you by name.</p>'}
+      ${(o.invites||[]).length?o.invites.map(n=>`<div class="cl-invite"><span class="cl-emb sm">${_(n.emblem)}</span>
+        <div><b>${t(n.name)} <span class="cl-tag">[${t(n.tag)}]</span></b><small>${n.motto?`"${t(n.motto)}" \xB7 `:""}${n.members}/20 members \xB7 invited by ${t(n.by||"?")}</small></div>
+        <button class="btn small primary" data-yes="${t(n.clan)}">Join</button><button class="btn small ghost" data-no="${t(n.clan)}">No thanks</button></div>`).join(""):'<p class="sub">No invitations yet. Ask a clan leader or officer to invite you by name.</p>'}
       <h4>Found a clan</h4>
-      ${canFound ? `<form class="cl-new">
+      ${a?`<form class="cl-new">
         <label>Name <input name="name" maxlength="20" minlength="3" required placeholder="e.g. Crimson Leaf"></label>
         <label>Tag <input name="tag" maxlength="4" minlength="2" required placeholder="CRL" style="text-transform:uppercase"></label>
         <label>Motto (optional) <input name="motto" maxlength="80" placeholder="Strength in shadows"></label>
-        <div class="cl-embs">${Object.entries(EMBLEMS).map(([k, e], i) => `<label><input type="radio" name="emb" value="${k}" ${i === 0 ? 'checked' : ''}><span>${e}</span></label>`).join('')}</div>
-        <button class="btn primary" ${char.ryo < CLAN_PRICE ? 'disabled' : ''}>Found the clan · ${n(CLAN_PRICE)} ryo</button>
-        ${char.ryo < CLAN_PRICE ? `<small class="sub">You have ${n(char.ryo)} ryo.</small>` : ''}</form>`
-        : '<p class="sub">Only a <b>Chunin</b> or <b>Jonin</b> can found a clan. Genin can join one when invited.</p>'}`;
-    body.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => run(() => net.clanAnswer(b.dataset.yes, true), 'Welcome to the clan!')));
-    body.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => run(() => net.clanAnswer(b.dataset.no, false))));
-    const f = body.querySelector('.cl-new');
-    if (f) f.onsubmit = (e) => { e.preventDefault(); const d = new FormData(f); run(() => net.clanCreate(String(d.get('name')), String(d.get('tag')).toUpperCase(), String(d.get('emb')), String(d.get('motto') || '')), 'Your clan is founded!'); };
-  }
-  load();
-}
+        <div class="cl-embs">${Object.entries(N).map(([n,u],p)=>`<label><input type="radio" name="emb" value="${n}" ${p===0?"checked":""}><span>${u}</span></label>`).join("")}</div>
+        <button class="btn primary" ${l.ryo<E?"disabled":""}>Found the clan \xB7 ${m(E)} ryo</button>
+        ${l.ryo<E?`<small class="sub">You have ${m(l.ryo)} ryo.</small>`:""}</form>`:'<p class="sub">Only a <b>Chunin</b> or <b>Jonin</b> can found a clan. Genin can join one when invited.</p>'}`,c.querySelectorAll("[data-yes]").forEach(n=>n.onclick=()=>h(()=>d.clanAnswer(n.dataset.yes,!0),"Welcome to the clan!")),c.querySelectorAll("[data-no]").forEach(n=>n.onclick=()=>h(()=>d.clanAnswer(n.dataset.no,!1)));const i=c.querySelector(".cl-new");i&&(i.onsubmit=n=>{n.preventDefault();const u=new FormData(i);h(()=>d.clanCreate(String(u.get("name")),String(u.get("tag")).toUpperCase(),String(u.get("emb")),String(u.get("motto")||"")),"Your clan is founded!")})}P()}export{H as BANNER_PRICE,E as CLAN_PRICE,N as EMBLEMS,O as SHRINE_PRICE,I as TEA_PRICE,_ as emblemOf,X as openClan};

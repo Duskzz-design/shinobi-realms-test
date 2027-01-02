@@ -1,88 +1,10 @@
-// Health that lasts between fights (v0.15.0) and the Ramen Shop.
-// Health is a share of your maximum (char.hp_frac from the server) that refills fully in 15 minutes.
-import * as net from './net.js';
-import { setHTML } from './morph.js';
-import { poolsOf, gearStats } from './engine.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3000); }
-const n = (x) => Number(x || 0).toLocaleString('en-GB');
-export const FULL_SECS = 900;
-
-// health share now (0 to 1), counted from when the character was last loaded, so device clocks don't matter
-export function hpFrac(char) {
-  if (!char) return 1;
-  const f = char.hp_frac == null ? 1 : Number(char.hp_frac);
-  return Math.min(1, f + (Date.now() - (char._loadedAt || Date.now())) / 1000 / FULL_SECS * (Number(char.hp_rate) || 1));
-}
-// maximum health in battle (gear bonus included), and health now
-export function hpMax(char) { try { return Math.round(poolsOf(char).pmax * (1 + gearStats(char).hp)); } catch { return 100; } }
-export function hpNow(char) { return Math.max(0, Math.round(hpMax(char) * hpFrac(char))); }
-// seconds until full
-export function hpFullIn(char) { return Math.ceil((1 - hpFrac(char)) * FULL_SECS / (Number(char.hp_rate) || 1)); }
-export const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
-// stamina and chakra last between fights too (v0.62.0): same 15-minute refill as health
-export function poolFrac(char, which) {
-  if (!char) return 1;
-  const f = char[which + '_frac'] == null ? 1 : Number(char[which + '_frac']);
-  return Math.min(1, f + (Date.now() - (char._loadedAt || Date.now())) / 1000 / FULL_SECS * (Number(char.hp_rate) || 1));
-}
-export function poolBarsHTML(char, cls = '') {
-  const sm = char.stamina_max || 0, cm = char.chakra_max || 0;
-  if (!sm || !cm) return '';
-  const sf = poolFrac(char, 'st'), cf = poolFrac(char, 'ch');
-  const row = cls === 'mini' ? ['<div class="poolrow">', '</div>'] : ['', ''];
-  return row[0] + `<div class="hpbar sta ${cls}" title="Stamina refills in 15 minutes"><i style="width:${Math.round(sf * 100)}%"></i><span>💪 ${n(Math.round(sm * sf))} / ${n(sm)}</span></div>`
-    + `<div class="hpbar chk ${cls}" title="Chakra refills in 15 minutes"><i style="width:${Math.round(cf * 100)}%"></i><span>💧 ${n(Math.round(cm * cf))} / ${n(cm)}</span></div>` + row[1];
-}
-
-// the same menu as the server (used if an older server reply has no menu)
-function menu(char) {
-  if (Array.isArray(char.ramen)) return char.ramen;
-  const base = 20 + 8 * char.level;
-  return [{ id: 'small', name: 'Small Ramen', heal: 25, price: Math.max(5, Math.round(base * 0.35)) },
-    { id: 'large', name: 'Large Ramen', heal: 50, price: Math.max(8, Math.round(base * 0.6)) },
-    { id: 'deluxe', name: 'Deluxe Ramen', heal: 100, price: Math.max(12, base) }];
-}
-const BOWL = { small: '🍜', large: '🍜', deluxe: '🍥' };
-const BLURB = { small: 'A quick bowl between missions.', large: 'Extra noodles and an egg.', deluxe: 'Everything on top. Back to full health.' };
-
-// a health bar: <div class="hpbar"><i style="width:..%"></i><span>87 / 115</span></div>
-export function hpBarHTML(char, cls = '') {
-  const f = hpFrac(char), pct = Math.round(f * 100);
-  return `<div class="hpbar ${cls} ${f < 0.3 ? 'low' : ''}" title="Health refills fully in 15 minutes"><i style="width:${pct}%"></i><span>❤ ${n(hpNow(char))} / ${n(hpMax(char))}</span></div>`;
-}
-
-export function openRamen(root, char, onChange) {
-  const el = h(`<div class="ov board-wrap"><div class="scroll board shop ramen"><h3>🍜 Ramen Shop</h3><div class="sh-body"></div><button class="btn ghost" data-x>Close</button></div></div>`);
-  root.appendChild(el);
-  let timer = null, busy = false;
-  const close = () => { clearInterval(timer); el.remove(); };
-  el.querySelector('[data-x]').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const body = el.querySelector('.sh-body');
-  function render() {
-    const full = hpFrac(char) >= 0.999, left = hpFullIn(char);
-    setHTML(body, `<p class="sub">Your health carries over from fight to fight and refills on its own, fully in 15 minutes. A hot bowl gets you back out faster.</p>
-      ${hpBarHTML(char, 'big')}
-      <p class="rm-timer">${full ? '💚 Full health' : `Full again in <b>${mmss(left)}</b>`}</p>
-      <div class="sh-ryo">💰 ${n(char.ryo)} ryo</div>
-      <div class="rm-list">${menu(char).map((b) => `<div class="rm-bowl">
-        <div class="rm-ic">${BOWL[b.id] || '🍜'}</div>
-        <div class="rm-txt"><b>${esc(b.name)}</b><small>${b.heal >= 100 ? 'Heals to full' : `Heals ${b.heal}% of your health`} · ${esc(BLURB[b.id] || '')}</small></div>
-        <button class="btn small primary" data-eat="${esc(b.id)}" ${busy || full || char.ryo < b.price ? 'disabled' : ''}>${n(b.price)} ryo</button>
-      </div>`).join('')}</div>
-      ${full ? '<p class="sub">You\'re at full health. Come back after a fight!</p>' : ''}`);
-    body.querySelectorAll('[data-eat]').forEach((btn) => btn.onclick = async () => {
-      busy = true; render();
-      try { const me = await net.buyRamen(btn.dataset.eat); Object.assign(char, me, { _loadedAt: Date.now() }); toast(`${me.ate ? me.ate.name : 'Ramen'}: delicious! Health restored.`, 'ok'); onChange && onChange(); }
-      catch (e) { toast(e.message); }
-      busy = false; render();
-    });
-  }
-  render();
-  timer = setInterval(() => { if (!busy) render(); }, 1000);
-  return { close };
-}
+import*as g from"./net.js?v=a8e194c";import{setHTML as M}from"./morph.js?v=a8e194c";import{poolsOf as w,gearStats as S}from"./engine.js?v=a8e194c";const c=t=>String(t??"").replace(/[&<>"']/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[e]),v=t=>{const e=document.createElement("template");return e.innerHTML=t.trim(),e.content.firstElementChild};function $(t,e="err"){const a=v(`<div class="toast ${e}">${c(t)}</div>`);document.body.appendChild(a),setTimeout(()=>a.remove(),3e3)}const r=t=>Number(t||0).toLocaleString("en-GB"),f=900;function p(t){if(!t)return 1;const e=t.hp_frac==null?1:Number(t.hp_frac);return Math.min(1,e+(Date.now()-(t._loadedAt||Date.now()))/1e3/f*(Number(t.hp_rate)||1))}function b(t){try{return Math.round(w(t).pmax*(1+S(t).hp))}catch{return 100}}function _(t){return Math.max(0,Math.round(b(t)*p(t)))}function k(t){return Math.ceil((1-p(t))*f/(Number(t.hp_rate)||1))}const L=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`;function y(t,e){if(!t)return 1;const a=t[e+"_frac"]==null?1:Number(t[e+"_frac"]);return Math.min(1,a+(Date.now()-(t._loadedAt||Date.now()))/1e3/f*(Number(t.hp_rate)||1))}function C(t,e=""){const a=t.stamina_max||0,n=t.chakra_max||0;if(!a||!n)return"";const i=y(t,"st"),l=y(t,"ch"),s=e==="mini"?['<div class="poolrow">',"</div>"]:["",""];return s[0]+`<div class="hpbar sta ${e}" title="Stamina refills in 15 minutes"><i style="width:${Math.round(i*100)}%"></i><span>\u{1F4AA} ${r(Math.round(a*i))} / ${r(a)}</span></div><div class="hpbar chk ${e}" title="Chakra refills in 15 minutes"><i style="width:${Math.round(l*100)}%"></i><span>\u{1F4A7} ${r(Math.round(n*l))} / ${r(n)}</span></div>`+s[1]}function A(t){if(Array.isArray(t.ramen))return t.ramen;const e=20+8*t.level;return[{id:"small",name:"Small Ramen",heal:25,price:Math.max(5,Math.round(e*.35))},{id:"large",name:"Large Ramen",heal:50,price:Math.max(8,Math.round(e*.6))},{id:"deluxe",name:"Deluxe Ramen",heal:100,price:Math.max(12,e)}]}const H={small:"\u{1F35C}",large:"\u{1F35C}",deluxe:"\u{1F365}"},R={small:"A quick bowl between missions.",large:"Extra noodles and an egg.",deluxe:"Everything on top. Back to full health."};function B(t,e=""){const a=p(t),n=Math.round(a*100);return`<div class="hpbar ${e} ${a<.3?"low":""}" title="Health refills fully in 15 minutes"><i style="width:${n}%"></i><span>\u2764 ${r(_(t))} / ${r(b(t))}</span></div>`}function D(t,e,a){const n=v('<div class="ov board-wrap"><div class="scroll board shop ramen"><h3>\u{1F35C} Ramen Shop</h3><div class="sh-body"></div><button class="btn ghost" data-x>Close</button></div></div>');t.appendChild(n);let i=null,l=!1;const s=()=>{clearInterval(i),n.remove()};n.querySelector("[data-x]").onclick=s,n.addEventListener("click",u=>{u.target===n&&s()});const h=n.querySelector(".sh-body");function m(){const u=p(e)>=.999,x=k(e);M(h,`<p class="sub">Your health carries over from fight to fight and refills on its own, fully in 15 minutes. A hot bowl gets you back out faster.</p>
+      ${B(e,"big")}
+      <p class="rm-timer">${u?"\u{1F49A} Full health":`Full again in <b>${L(x)}</b>`}</p>
+      <div class="sh-ryo">\u{1F4B0} ${r(e.ryo)} ryo</div>
+      <div class="rm-list">${A(e).map(o=>`<div class="rm-bowl">
+        <div class="rm-ic">${H[o.id]||"\u{1F35C}"}</div>
+        <div class="rm-txt"><b>${c(o.name)}</b><small>${o.heal>=100?"Heals to full":`Heals ${o.heal}% of your health`} \xB7 ${c(R[o.id]||"")}</small></div>
+        <button class="btn small primary" data-eat="${c(o.id)}" ${l||u||e.ryo<o.price?"disabled":""}>${r(o.price)} ryo</button>
+      </div>`).join("")}</div>
+      ${u?`<p class="sub">You're at full health. Come back after a fight!</p>`:""}`),h.querySelectorAll("[data-eat]").forEach(o=>o.onclick=async()=>{l=!0,m();try{const d=await g.buyRamen(o.dataset.eat);Object.assign(e,d,{_loadedAt:Date.now()}),$(`${d.ate?d.ate.name:"Ramen"}: delicious! Health restored.`,"ok"),a&&a()}catch(d){$(d.message)}l=!1,m()})}return m(),i=setInterval(()=>{l||m()},1e3),{close:s}}export{f as FULL_SECS,B as hpBarHTML,p as hpFrac,k as hpFullIn,b as hpMax,_ as hpNow,L as mmss,D as openRamen,C as poolBarsHTML,y as poolFrac};

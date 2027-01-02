@@ -1,62 +1,4 @@
-import './uizoom.js';
-import './diag.js';
-import './sound.js';
-import './a11y.js';
-import * as net from './net.js';
-import { sharpenText } from './crisp.js';
-import { startPixify } from './pixemoji.js';
-import { startTitleScene } from './scene.js';
-import { enterWorld } from './game.js';
-import { VERSION } from './version.js';
-import { captureInvite } from './invite.js';
-import { captureSource, tidyAddress } from './source.js';
-import { humanCheck, mountEmail, authMessage, linkParams, cleanLinkParams, newPasswordCard } from './emailauth.js';
-import { ELEMENT_INFO, BLOODLINES, ELEMENTS } from './engine.js';
-import { ninjaSprite, emblem, PALETTES, HAIR_STYLES, BAND_SPOTS, VILLAGES, DEFAULT_LOOK, lookOf } from './sprites.js';
-
-captureInvite(); // v0.23.0: ?invite=<name> links
-captureSource(); tidyAddress(); // v0.23.1: ?src=<channel> marketing links
-const app = document.getElementById('app');
-const bg = document.getElementById('bg');
-let stopScene = startTitleScene(bg);
-function sceneOn(on) { bg.style.display = on ? '' : 'none'; if (on && !stopScene) stopScene = startTitleScene(bg); if (!on && stopScene) { stopScene(); stopScene = null; } }
-
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-function toast(msg, kind = 'err') {
-  const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`);
-  document.body.appendChild(t); setTimeout(() => t.remove(), 4200);
-}
-function show(el) { document.body.classList.remove('in-world'); sceneOn(true); app.innerHTML = ''; app.appendChild(el); }
-
-// ---------- animated sprite preview ----------
-function spritePreview(canvas, getLook, opts = {}) {
-  const ctx = canvas.getContext('2d');
-  let dir = opts.dir ?? 0, t = 0, alive = true;
-  const loop = () => {
-    if (!alive || !canvas.isConnected) return;
-    t++;
-    const frame = opts.walk ? [0, 1, 0, 2][(t >> 4) % 4] : 0;
-    const bob = !opts.walk && (t >> 5) % 2 ? 1 : 0;
-    const spr = ninjaSprite(getLook(), dir, frame);
-    const s = Math.floor(Math.min(canvas.width / (spr.width + 2), canvas.height / (spr.height + 3)));
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingEnabled = false;
-    // shadow
-    ctx.fillStyle = 'rgba(60,30,10,.25)';
-    const sw = 10 * s, sx = (canvas.width - sw) / 2, sy = (canvas.height + spr.height * s) / 2 - s;
-    ctx.fillRect(sx, sy, sw, s * 2);
-    ctx.drawImage(spr, (canvas.width - spr.width * s) / 2 | 0, ((canvas.height - spr.height * s) / 2 - bob * s) | 0, spr.width * s, spr.height * s);
-    requestAnimationFrame(loop);
-  };
-  requestAnimationFrame(loop);
-  return { turn(d) { dir = (dir + d + 4) % 4; }, setDir(d) { dir = d; }, stop() { alive = false; } };
-}
-
-// ---------- screens ----------
-function titleScreen() {
-  const el = h(`
+import"./uizoom.js?v=a8e194c";import"./diag.js?v=a8e194c";import"./sound.js?v=a8e194c";import"./a11y.js?v=a8e194c";import*as r from"./net.js?v=a8e194c";import{sharpenText as V}from"./crisp.js?v=a8e194c";import{startPixify as z}from"./pixemoji.js?v=a8e194c";import{startTitleScene as G}from"./scene.js?v=a8e194c";import{enterWorld as K}from"./game.js?v=a8e194c";import{VERSION as J}from"./version.js?v=a8e194c";import{captureInvite as Z}from"./invite.js?v=a8e194c";import{captureSource as X,tidyAddress as Q}from"./source.js?v=a8e194c";import{humanCheck as ee,mountEmail as te,authMessage as O,linkParams as ae,cleanLinkParams as ne,newPasswordCard as B}from"./emailauth.js?v=a8e194c";import{ELEMENT_INFO as C,BLOODLINES as R,ELEMENTS as j}from"./engine.js?v=a8e194c";import{ninjaSprite as ie,emblem as D,PALETTES as w,HAIR_STYLES as _,BAND_SPOTS as P,VILLAGES as F,DEFAULT_LOOK as se,lookOf as oe}from"./sprites.js?v=a8e194c";Z(),X(),Q();const b=document.getElementById("app"),M=document.getElementById("bg");let T=G(M);function H(e){M.style.display=e?"":"none",e&&!T&&(T=G(M)),!e&&T&&(T(),T=null)}const v=e=>{const t=document.createElement("template");return t.innerHTML=e.trim(),t.content.firstElementChild},$=e=>String(e).replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t]);function h(e,t="err"){const n=v(`<div class="toast ${t}">${$(e)}</div>`);document.body.appendChild(n),setTimeout(()=>n.remove(),4200)}function x(e){document.body.classList.remove("in-world"),H(!0),b.innerHTML="",b.appendChild(e)}function Y(e,t,n={}){const a=e.getContext("2d");let o=n.dir??0,i=0,c=!0;const f=()=>{if(!c||!e.isConnected)return;i++;const u=n.walk?[0,1,0,2][(i>>4)%4]:0,p=!n.walk&&(i>>5)%2?1:0,d=ie(t(),o,u),g=Math.floor(Math.min(e.width/(d.width+2),e.height/(d.height+3)));a.clearRect(0,0,e.width,e.height),a.imageSmoothingEnabled=!1,a.fillStyle="rgba(60,30,10,.25)";const S=10*g,q=(e.width-S)/2,E=(e.height+d.height*g)/2-g;a.fillRect(q,E,S,g*2),a.drawImage(d,(e.width-d.width*g)/2|0,(e.height-d.height*g)/2-p*g|0,d.width*g,d.height*g),requestAnimationFrame(f)};return requestAnimationFrame(f),{turn(u){o=(o+u+4)%4},setDir(u){o=u},stop(){c=!1}}}function N(){const e=v(`
   <div class="screen title">
     <div class="logo">
       <h1><img src="../assets/brand/logo-stacked.svg" alt="Shinobi Realms" width="212" height="236"></h1>
@@ -64,73 +6,46 @@ function titleScreen() {
     </div>
     <div class="scroll title-card">
       <ul class="pitch">
-        <li><i>🥷</i><span><b>Raise a ninja</b> from Academy student to Jonin. Train every 15 minutes and level up.</span></li>
-        <li><i>⚔️</i><span><b>Tactical battles</b> on a hex grid, plus duels and the Arena against real players.</span></li>
-        <li><i>🏯</i><span><b>Fight for your village</b> in quests, boss raids and wars, and maybe become its Kage.</span></li>
+        <li><i>\u{1F977}</i><span><b>Raise a ninja</b> from Academy student to Jonin. Train every 15 minutes and level up.</span></li>
+        <li><i>\u2694\uFE0F</i><span><b>Tactical battles</b> on a hex grid, plus duels and the Arena against real players.</span></li>
+        <li><i>\u{1F3EF}</i><span><b>Fight for your village</b> in quests, boss raids and wars, and maybe become its Kage.</span></li>
       </ul>
-      ${net.IS_TEST ? '<p class="fine test-note">🧪 This is the private <b>test server</b>. Ninjas here are for testing only. To play the real game, go to <a href="https://shinobirealms.com/play/">shinobirealms.com</a>.</p>' : ''}
-      ${net.isOffline() ? '' : '<div class="trial-try"><span>New here?</span><button class="btn trial" id="trial">🎮 Try it free, no account</button><small>Play up to level 3, then save your ninja with a free account.</small></div>'}
-      <p class="or-sign">${net.isOffline() ? 'Sign in' : 'or create a free account'}</p>
+      ${r.IS_TEST?'<p class="fine test-note">\u{1F9EA} This is the private <b>test server</b>. Ninjas here are for testing only. To play the real game, go to <a href="https://shinobirealms.com/play/">shinobirealms.com</a>.</p>':""}
+      ${r.isOffline()?"":'<div class="trial-try"><span>New here?</span><button class="btn trial" id="trial">\u{1F3AE} Try it free, no account</button><small>Play up to level 3, then save your ninja with a free account.</small></div>'}
+      <p class="or-sign">${r.isOffline()?"Sign in":"or create a free account"}</p>
       <div class="gsi" id="gsi" hidden></div>
       <button class="btn google" id="g"><span class="gicon"></span>Sign in with Google</button>
       <button class="btn discord" id="dc"><span class="dicon"></span>Sign in with Discord</button>
-      <button type="button" class="btn email-btn" id="emOpen" aria-expanded="false" aria-controls="emailBox">✉️ Sign up with email</button>
+      <button type="button" class="btn email-btn" id="emOpen" aria-expanded="false" aria-controls="emailBox">\u2709\uFE0F Sign up with email</button>
       <div class="em-box" id="emailBox" hidden></div>
       <div class="ts" id="ts" data-need="One quick check: tick the box to show you're human"></div>
       <div class="safe-note">
-        <b>🔒 Safe, secure sign-in</b>
+        <b>\u{1F512} Safe, secure sign-in</b>
         <span>You sign in on <b>Google's or Discord's own page</b>. We never see your password, and we can't read your emails, messages, contacts or files. They only share your <b>name, email address and profile picture</b> with us.</span>
         <a href="../privacy.html" target="_blank" rel="noopener">How we protect your data</a>
       </div>
       <p class="fine">Free to play. Your ninja is saved on our game server, linked to your sign-in.</p>
-      ${/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone ? '<p class="fine">📱 Tip: tap Share, then <b>Add to Home Screen</b>, to play full screen.</p>' : ''}
-      ${net.isTester() ? '<button class="btn ghost small" id="guest">Tester: play as guest</button>' : ''}
+      ${/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone?'<p class="fine">\u{1F4F1} Tip: tap Share, then <b>Add to Home Screen</b>, to play full screen.</p>':""}
+      ${r.isTester()?'<button class="btn ghost small" id="guest">Tester: play as guest</button>':""}
     </div>
-    <div class="credits">Season 1 · Early Access · v${VERSION} · <a href="../">About the game</a> · <a href="https://discord.gg/t2K3uCGrJv" target="_blank" rel="noopener">Discord</a> · <a href="../privacy.html">Privacy</a> · <a href="../terms.html">Terms</a></div>
-  </div>`);
-  if (el.querySelector('#g')) el.querySelector('#g').onclick = async (e) => {
-    e.currentTarget.disabled = true; e.currentTarget.lastChild.textContent = 'Opening Google…';
-    try { await net.signInGoogle(); } catch (err) { toast(friendly(err)); e.currentTarget.disabled = false; e.currentTarget.lastChild.textContent = 'Sign in with Google'; }
-  };
-  const check = net.isOffline() ? { token: async () => null, reset() {} } : humanCheck(el.querySelector('#ts'));
-  if (!net.isOffline()) googleButton(el, check);
-  mountEmail(el, check, toast);
-  const dc = el.querySelector('#dc');
-  if (dc) dc.onclick = async () => {
-    dc.disabled = true; dc.lastChild.textContent = 'Opening Discord…';
-    try { await net.signInDiscord(); } catch (err) { toast(friendly(err)); dc.disabled = false; dc.lastChild.textContent = 'Sign in with Discord'; }
-  };
-  const tr = el.querySelector('#trial');
-  if (tr) tr.onclick = async () => { tr.disabled = true; tr.textContent = 'Starting your trial…'; try { await net.signInGuest(await check.token()); location.reload(); } catch (err) { toast(authMessage(err)); tr.disabled = false; tr.textContent = '🎮 Try it free, no account'; check.reset(); } };
-  const gb = el.querySelector('#guest');
-  if (gb) gb.onclick = async () => { gb.disabled = true; try { await net.signInGuest(await check.token(), true); location.reload(); } catch (err) { toast(authMessage(err)); gb.disabled = false; check.reset(); } };
-  show(el);
-}
-
-function loadingScreen(msg = 'Loading…') {
-  show(h(`<div class="screen center"><div class="scroll small"><div class="spinner"></div><p>${esc(msg)}</p></div></div>`));
-}
-
-function creatorScreen(existing) {
-  const look = { ...DEFAULT_LOOK, ...(existing?.appearance || {}) };
-  let village = existing?.village || null;
-  const el = h(`
+    <div class="credits">Season 1 \xB7 Early Access \xB7 v${J} \xB7 <a href="../">About the game</a> \xB7 <a href="https://discord.gg/t2K3uCGrJv" target="_blank" rel="noopener">Discord</a> \xB7 <a href="../privacy.html">Privacy</a> \xB7 <a href="../terms.html">Terms</a></div>
+  </div>`);e.querySelector("#g")&&(e.querySelector("#g").onclick=async i=>{i.currentTarget.disabled=!0,i.currentTarget.lastChild.textContent="Opening Google\u2026";try{await r.signInGoogle()}catch(c){h(k(c)),i.currentTarget.disabled=!1,i.currentTarget.lastChild.textContent="Sign in with Google"}});const t=r.isOffline()?{token:async()=>null,reset(){}}:ee(e.querySelector("#ts"));r.isOffline()||ue(e,t),te(e,t,h);const n=e.querySelector("#dc");n&&(n.onclick=async()=>{n.disabled=!0,n.lastChild.textContent="Opening Discord\u2026";try{await r.signInDiscord()}catch(i){h(k(i)),n.disabled=!1,n.lastChild.textContent="Sign in with Discord"}});const a=e.querySelector("#trial");a&&(a.onclick=async()=>{a.disabled=!0,a.textContent="Starting your trial\u2026";try{await r.signInGuest(await t.token()),location.reload()}catch(i){h(O(i)),a.disabled=!1,a.textContent="\u{1F3AE} Try it free, no account",t.reset()}});const o=e.querySelector("#guest");o&&(o.onclick=async()=>{o.disabled=!0;try{await r.signInGuest(await t.token(),!0),location.reload()}catch(i){h(O(i)),o.disabled=!1,t.reset()}}),x(e)}function re(e="Loading\u2026"){x(v(`<div class="screen center"><div class="scroll small"><div class="spinner"></div><p>${$(e)}</p></div></div>`))}function U(e){const t={...se,...e?.appearance||{}};let n=e?.village||null;const a=v(`
   <div class="screen creator">
     <header class="bar"><h2>Create your Ninja</h2><button class="btn ghost small" id="out">Sign out</button></header>
     <div class="creator-grid">
       <section class="scroll preview">
         <div class="stage"><canvas id="pv" width="288" height="320"></canvas></div>
-        <div class="turn"><button class="btn icon" id="tl" aria-label="Turn left">◀</button><span>Turn</span><button class="btn icon" id="tr" aria-label="Turn right">▶</button></div>
-        <button class="btn ghost small" id="rand">🎲 Randomise look</button>
+        <div class="turn"><button class="btn icon" id="tl" aria-label="Turn left">\u25C0</button><span>Turn</span><button class="btn icon" id="tr" aria-label="Turn right">\u25B6</button></div>
+        <button class="btn ghost small" id="rand">\u{1F3B2} Randomise look</button>
       </section>
       <section class="scroll options">
         <label class="field"><span class="lbl">Ninja name</span>
-          <input id="name" maxlength="16" autocomplete="off" placeholder="3–16 letters or numbers" value="${esc(existing?.name || '')}">
+          <input id="name" maxlength="16" autocomplete="off" placeholder="3\u201316 letters or numbers" value="${$(e?.name||"")}">
           <small id="namehint" class="hint">Letters, numbers and spaces.</small>
         </label>
         <div class="field"><span class="lbl">Village</span><div class="villages" id="villages"></div>
-          <small class="hint vhint">🏯 Your village is your team for life: you share its chat, earn points for it, join its wars and can rise to become its Kage. All villages are equally strong, so pick the one you like.</small>
-          <small class="hint vhint">🎲 You'll be born with a random <b>element</b> (Fire, Wind, Lightning, Earth or Water). About 1 ninja in 5 awakens a <b>bloodline</b> at the Genin exam, from common C-tier to legendary S-tier.</small></div>
+          <small class="hint vhint">\u{1F3EF} Your village is your team for life: you share its chat, earn points for it, join its wars and can rise to become its Kage. All villages are equally strong, so pick the one you like.</small>
+          <small class="hint vhint">\u{1F3B2} You'll be born with a random <b>element</b> (Fire, Wind, Lightning, Earth or Water). About 1 ninja in 5 awakens a <b>bloodline</b> at the Genin exam, from common C-tier to legendary S-tier.</small></div>
         <div class="field"><span class="lbl">Hair style</span><div class="stepper" id="hs"></div></div>
         <div class="field"><span class="lbl">Hair colour</span><div class="swatches" id="hair"></div></div>
         <div class="field"><span class="lbl">Skin tone</span><div class="swatches" id="skin"></div></div>
@@ -139,233 +54,26 @@ function creatorScreen(existing) {
         <button class="btn primary big" id="go">Begin your path</button>
       </section>
     </div>
-  </div>`);
-  const pv = spritePreview(el.querySelector('#pv'), () => look, { walk: false });
-  el.querySelector('#tl').onclick = () => pv.turn(1);
-  el.querySelector('#tr').onclick = () => pv.turn(-1);
-  el.querySelector('#out').onclick = () => net.signOut();
-
-  // villages
-  const vbox = el.querySelector('#villages');
-  for (const [id, v] of Object.entries(VILLAGES)) {
-    const b = h(`<button class="village" data-v="${id}" style="--vc:${v.color};--vd:${v.dark}"><div class="em"></div><b>${v.name}</b><small>${v.desc}</small></button>`);
-    b.querySelector('.em').appendChild(emblem(id, 40));
-    b.onclick = () => { village = id; refresh(); };
-    vbox.appendChild(b);
-  }
-  // swatches
-  const sw = (key, pal) => {
-    const box = el.querySelector('#' + key);
-    pal.forEach((c, i) => { const b = h(`<button class="sw" style="background:${c}" aria-label="${key} ${i + 1}"></button>`); b.onclick = () => { look[key] = i; refresh(); }; box.appendChild(b); });
-  };
-  sw('hair', PALETTES.hair); sw('skin', PALETTES.skin); sw('outfit', PALETTES.outfit); sw('band', PALETTES.band);
-  const stepper = (id, key, names) => {
-    const box = el.querySelector('#' + id);
-    box.innerHTML = `<button class="btn icon" aria-label="Previous">◀</button><span class="val"></span><button class="btn icon" aria-label="Next">▶</button>`;
-    const [a, , c] = box.children;
-    a.onclick = () => { look[key] = (look[key] - 1 + names.length) % names.length; refresh(); };
-    c.onclick = () => { look[key] = (look[key] + 1) % names.length; refresh(); };
-  };
-  stepper('hs', 'hairStyle', HAIR_STYLES); stepper('bs', 'bandSpot', BAND_SPOTS);
-  el.querySelector('#rand').onclick = () => {
-    const r = (n) => (Math.random() * n) | 0;
-    Object.assign(look, { hairStyle: r(HAIR_STYLES.length), hair: r(PALETTES.hair.length), skin: r(PALETTES.skin.length), outfit: r(PALETTES.outfit.length), band: r(PALETTES.band.length), bandSpot: r(3) });
-    refresh();
-  };
-
-  function refresh() {
-    vbox.querySelectorAll('.village').forEach((b) => b.classList.toggle('on', b.dataset.v === village));
-    for (const k of ['hair', 'skin', 'outfit', 'band']) el.querySelectorAll('#' + k + ' .sw').forEach((b, i) => b.classList.toggle('on', i === look[k]));
-    el.querySelector('#hs .val').textContent = HAIR_STYLES[look.hairStyle];
-    el.querySelector('#bs .val').textContent = BAND_SPOTS[look.bandSpot];
-    el.querySelector('#band').style.display = look.bandSpot === 3 ? 'none' : '';
-    if (village && look.band === 0) { /* village-tinted cloth handled by palette */ }
-  }
-  refresh();
-
-  // name check
-  const nameIn = el.querySelector('#name'), hint = el.querySelector('#namehint');
-  let nameOk = false, timer;
-  const validName = (n) => /^[A-Za-z0-9_ ]{3,16}$/.test(n) && n.trim().length >= 3;
-  // same rule as the server (p35 name_problem): names that look like game staff are refused
-  const staffName = (n) => /(admin|moderator|gamemaster|shinobirealm|official|support|developer|staff)/.test(n.replace(/[^A-Za-z0-9]/g, '').toLowerCase().replace(/[013457]/g, (d) => 'oieast'['013457'.indexOf(d)]))
-    || /(^|[ _])(mod|mods|ceo|gm|dev|devs|owner|system)([ _]|$)/.test(n.toLowerCase().replace(/[013457]/g, (d) => 'oieast'['013457'.indexOf(d)]));
-  nameIn.oninput = () => {
-    clearTimeout(timer);
-    const n = nameIn.value.trim(); nameOk = false;
-    if (!n) { hint.className = 'hint'; hint.textContent = 'Letters, numbers and spaces.'; return; }
-    if (!validName(n)) { hint.className = 'hint bad'; hint.textContent = '3–16 letters, numbers or spaces only.'; return; }
-    if (staffName(n)) { hint.className = 'hint bad'; hint.textContent = 'That name sounds like game staff. Pick another.'; return; }
-    hint.className = 'hint'; hint.textContent = 'Checking…';
-    timer = setTimeout(async () => {
-      try {
-        const ok = await net.nameAvailable(n);
-        if (nameIn.value.trim() !== n) return;
-        nameOk = ok; hint.className = 'hint ' + (ok ? 'good' : 'bad'); hint.textContent = ok ? '✓ That name is free.' : 'That name is taken.';
-      } catch { hint.className = 'hint bad'; hint.textContent = 'Could not check the name right now.'; }
-    }, 400);
-  };
-  if (nameIn.value) nameIn.oninput();
-
-  el.querySelector('#go').onclick = async (e) => {
-    const n = nameIn.value.trim();
-    if (!validName(n)) { toast('Pick a name first: 3–16 letters or numbers.'); nameIn.focus(); return; }
-    if (staffName(n)) { toast('That name sounds like game staff. Pick another.'); nameIn.focus(); return; }
-    if (!village) { toast('Choose your village.'); vbox.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Creating…';
-    try {
-      if (!(await net.nameAvailable(n))) throw new Error('That name is taken. Try another.');
-      const c = await net.createCharacter({ name: n, village, appearance: look });
-      pv.stop(); profileScreen(c, true);
-    } catch (err) { toast(friendly(err)); btn.disabled = false; btn.textContent = 'Begin your path'; }
-  };
-  show(el);
-}
-
-function elementNote(el) {
-  const i = ELEMENTS.indexOf(el); if (i < 0) return '';
-  const E = (k) => `${ELEMENT_INFO[k].icon} <b>${ELEMENT_INFO[k].label}</b>`;
-  return `<p class="born">You were born with ${E(el)}. Your ${ELEMENT_INFO[el].label} jutsu deal <b>+25%</b> damage to ${E(ELEMENTS[(i + 1) % 5])} ninja, but ${E(ELEMENTS[(i + 4) % 5])} deals +25% to you. Your first step: <b>train</b> to grow stronger, then head to the <b>Academy</b>. A guide will show you the way.</p>`;
-}
-
-function profileScreen(c, fresh = false) {
-  net.prefetchEvents(); // v0.61.3: so the village doesn't wait for it
-  const v = VILLAGES[c.village];
-  const xpNeed = c.xp_need || (c.level < 5 ? 3 : c.level < 15 ? 22 : c.level < 30 ? 85 : 190) * 100 * c.level;
-  const styles = [['Strength', c.strength, '#d84a3a'], ['Agility', c.agility, '#3a8a4a'], ['Intelligence', c.intelligence, '#2f7fc4'], ['Willpower', c.willpower, '#9a5ad0']];
-  const cap = c.stat_cap || 20;
-  const el = h(`
+  </div>`),o=Y(a.querySelector("#pv"),()=>t,{walk:!1});a.querySelector("#tl").onclick=()=>o.turn(1),a.querySelector("#tr").onclick=()=>o.turn(-1),a.querySelector("#out").onclick=()=>r.signOut();const i=a.querySelector("#villages");for(const[s,l]of Object.entries(F)){const m=v(`<button class="village" data-v="${s}" style="--vc:${l.color};--vd:${l.dark}"><div class="em"></div><b>${l.name}</b><small>${l.desc}</small></button>`);m.querySelector(".em").appendChild(D(s,40)),m.onclick=()=>{n=s,u()},i.appendChild(m)}const c=(s,l)=>{const m=a.querySelector("#"+s);l.forEach((y,A)=>{const L=v(`<button class="sw" style="background:${y}" aria-label="${s} ${A+1}"></button>`);L.onclick=()=>{t[s]=A,u()},m.appendChild(L)})};c("hair",w.hair),c("skin",w.skin),c("outfit",w.outfit),c("band",w.band);const f=(s,l,m)=>{const y=a.querySelector("#"+s);y.innerHTML='<button class="btn icon" aria-label="Previous">\u25C0</button><span class="val"></span><button class="btn icon" aria-label="Next">\u25B6</button>';const[A,,L]=y.children;A.onclick=()=>{t[l]=(t[l]-1+m.length)%m.length,u()},L.onclick=()=>{t[l]=(t[l]+1)%m.length,u()}};f("hs","hairStyle",_),f("bs","bandSpot",P),a.querySelector("#rand").onclick=()=>{const s=l=>Math.random()*l|0;Object.assign(t,{hairStyle:s(_.length),hair:s(w.hair.length),skin:s(w.skin.length),outfit:s(w.outfit.length),band:s(w.band.length),bandSpot:s(3)}),u()};function u(){i.querySelectorAll(".village").forEach(s=>s.classList.toggle("on",s.dataset.v===n));for(const s of["hair","skin","outfit","band"])a.querySelectorAll("#"+s+" .sw").forEach((l,m)=>l.classList.toggle("on",m===t[s]));a.querySelector("#hs .val").textContent=_[t.hairStyle],a.querySelector("#bs .val").textContent=P[t.bandSpot],a.querySelector("#band").style.display=t.bandSpot===3?"none":"",n&&t.band}u();const p=a.querySelector("#name"),d=a.querySelector("#namehint");let g=!1,S;const q=s=>/^[A-Za-z0-9_ ]{3,16}$/.test(s)&&s.trim().length>=3,E=s=>/(admin|moderator|gamemaster|shinobirealm|official|support|developer|staff)/.test(s.replace(/[^A-Za-z0-9]/g,"").toLowerCase().replace(/[013457]/g,l=>"oieast"["013457".indexOf(l)]))||/(^|[ _])(mod|mods|ceo|gm|dev|devs|owner|system)([ _]|$)/.test(s.toLowerCase().replace(/[013457]/g,l=>"oieast"["013457".indexOf(l)]));p.oninput=()=>{clearTimeout(S);const s=p.value.trim();if(g=!1,!s){d.className="hint",d.textContent="Letters, numbers and spaces.";return}if(!q(s)){d.className="hint bad",d.textContent="3\u201316 letters, numbers or spaces only.";return}if(E(s)){d.className="hint bad",d.textContent="That name sounds like game staff. Pick another.";return}d.className="hint",d.textContent="Checking\u2026",S=setTimeout(async()=>{try{const l=await r.nameAvailable(s);if(p.value.trim()!==s)return;g=l,d.className="hint "+(l?"good":"bad"),d.textContent=l?"\u2713 That name is free.":"That name is taken."}catch{d.className="hint bad",d.textContent="Could not check the name right now."}},400)},p.value&&p.oninput(),a.querySelector("#go").onclick=async s=>{const l=p.value.trim();if(!q(l)){h("Pick a name first: 3\u201316 letters or numbers."),p.focus();return}if(E(l)){h("That name sounds like game staff. Pick another."),p.focus();return}if(!n){h("Choose your village."),i.scrollIntoView({behavior:"smooth",block:"center"});return}const m=s.currentTarget;m.disabled=!0,m.textContent="Creating\u2026";try{if(!await r.nameAvailable(l))throw new Error("That name is taken. Try another.");const y=await r.createCharacter({name:l,village:n,appearance:t});o.stop(),I(y,!0)}catch(y){h(k(y)),m.disabled=!1,m.textContent="Begin your path"}},x(a)}function le(e){const t=j.indexOf(e);if(t<0)return"";const n=a=>`${C[a].icon} <b>${C[a].label}</b>`;return`<p class="born">You were born with ${n(e)}. Your ${C[e].label} jutsu deal <b>+25%</b> damage to ${n(j[(t+1)%5])} ninja, but ${n(j[(t+4)%5])} deals +25% to you. Your first step: <b>train</b> to grow stronger, then head to the <b>Academy</b>. A guide will show you the way.</p>`}function I(e,t=!1){r.prefetchEvents();const n=F[e.village],a=e.xp_need||(e.level<5?3:e.level<15?22:e.level<30?85:190)*100*e.level,o=[["Strength",e.strength,"#d84a3a"],["Agility",e.agility,"#3a8a4a"],["Intelligence",e.intelligence,"#2f7fc4"],["Willpower",e.willpower,"#9a5ad0"]],i=e.stat_cap||20,c=v(`
   <div class="screen profile">
-    <header class="bar"><h2>${fresh ? 'Welcome, ninja!' : 'Your Ninja'}</h2><button class="btn ghost small" id="out">Sign out</button></header>
-    <section class="scroll card" style="--vc:${v.color};--vd:${v.dark}">
+    <header class="bar"><h2>${t?"Welcome, ninja!":"Your Ninja"}</h2><button class="btn ghost small" id="out">Sign out</button></header>
+    <section class="scroll card" style="--vc:${n.color};--vd:${n.dark}">
       <div class="card-top">
         <div class="stage sm"><canvas id="pv" width="160" height="190"></canvas></div>
         <div class="who">
-          <div class="vrow"><span class="em"></span><span>${v.name}</span></div>
-          <h3>${esc(c.name)}</h3>
-          <div class="rank">${esc(c.rank)} · Level ${c.level}</div>${c.title ? `<div class="ttl">🏆 ${esc(c.title)}</div>` : ''}
-          <div class="elrow">${[c.element, c.element2].filter(Boolean).map((k) => `<span class="elc" style="--c:${ELEMENT_INFO[k].color}">${ELEMENT_INFO[k].icon} ${ELEMENT_INFO[k].label}</span>`).join(' ')}${c.bloodline ? ` <span class="elc" style="--c:#c43c8a">${BLOODLINES[c.bloodline].icon} ${BLOODLINES[c.bloodline].label}</span>` : ''}</div>
-          <div class="xp"><div style="width:${Math.min(100, (c.xp / xpNeed) * 100)}%"></div></div>
-          <small>${c.xp} / ${xpNeed} XP · 💰 ${c.ryo} ryo · 🏆 ${c.arena_points || 0} Arena</small>
+          <div class="vrow"><span class="em"></span><span>${n.name}</span></div>
+          <h3>${$(e.name)}</h3>
+          <div class="rank">${$(e.rank)} \xB7 Level ${e.level}</div>${e.title?`<div class="ttl">\u{1F3C6} ${$(e.title)}</div>`:""}
+          <div class="elrow">${[e.element,e.element2].filter(Boolean).map(u=>`<span class="elc" style="--c:${C[u].color}">${C[u].icon} ${C[u].label}</span>`).join(" ")}${e.bloodline?` <span class="elc" style="--c:#c43c8a">${R[e.bloodline].icon} ${R[e.bloodline].label}</span>`:""}</div>
+          <div class="xp"><div style="width:${Math.min(100,e.xp/a*100)}%"></div></div>
+          <small>${e.xp} / ${a} XP \xB7 \u{1F4B0} ${e.ryo} ryo \xB7 \u{1F3C6} ${e.arena_points||0} Arena</small>
         </div>
       </div>
-      <div class="styles">${styles.map(([n, val, col]) => `<div class="st"><span>${n}</span><div class="pips">${Array.from({ length: 10 }, (_, i) => `<i style="${i < Math.round(10 * val / cap) ? 'background:' + col : ''}"></i>`).join('')}</div><b>${val}</b></div>`).join('')}</div>
-      ${fresh && c.element ? elementNote(c.element) : ''}
+      <div class="styles">${o.map(([u,p,d])=>`<div class="st"><span>${u}</span><div class="pips">${Array.from({length:10},(g,S)=>`<i style="${S<Math.round(10*p/i)?"background:"+d:""}"></i>`).join("")}</div><b>${p}</b></div>`).join("")}</div>
+      ${t&&e.element?le(e.element):""}
       <div class="actions">
-        <button class="btn primary big" id="enter">Enter ${v.short} Village</button>
+        <button class="btn primary big" id="enter">Enter ${n.short} Village</button>
         <button class="btn ghost small" id="edit">Change look</button>
       </div>
     </section>
-  </div>`);
-  el.querySelector('.em').appendChild(emblem(c.village, 24));
-  const shown = lookOf(c.appearance, c.gear); spritePreview(el.querySelector('#pv'), () => shown, { walk: true, dir: 0 });
-  el.querySelector('#out').onclick = () => net.signOut();
-  el.querySelector('#edit').onclick = () => lookEditor(c);
-  el.querySelector('#enter').onclick = () => village(c);
-  show(el);
-}
-
-async function village(c) {
-  sceneOn(false);
-  try {
-    await enterWorld(app, c, { profile: async () => { profileScreen(await net.loadCharacter()); } });
-  } catch (e) { console.error(e); toast(friendly(e)); profileScreen(c); }
-}
-
-function lookEditor(c) {
-  // reuse creator for look only
-  creatorScreen(c);
-  const go = app.querySelector('#go'), nameIn = app.querySelector('#name');
-  nameIn.disabled = true; app.querySelector('#namehint').textContent = 'Names are permanent.';
-  app.querySelectorAll('.village').forEach((b) => (b.disabled = true));
-  app.querySelector('.bar h2').textContent = 'Change your look';
-  go.textContent = 'Save look';
-  go.onclick = async () => {
-    go.disabled = true;
-    try {
-      const look = currentLookFromUI();
-      const nc = await net.updateAppearance(look); profileScreen(nc);
-    } catch (err) { toast(friendly(err)); go.disabled = false; }
-  };
-  function currentLookFromUI() {
-    const idx = (k) => [...app.querySelectorAll('#' + k + ' .sw')].findIndex((b) => b.classList.contains('on'));
-    return {
-      hairStyle: HAIR_STYLES.indexOf(app.querySelector('#hs .val').textContent),
-      bandSpot: BAND_SPOTS.indexOf(app.querySelector('#bs .val').textContent),
-      hair: idx('hair'), skin: idx('skin'), outfit: idx('outfit'), band: Math.max(0, idx('band')),
-    };
-  }
-}
-
-function friendly(err) {
-  const m = (err && err.message) || String(err);
-  if (/provider is not enabled|Unsupported provider/i.test(m)) return 'Google sign-in is being switched on. Try again in a few minutes.';
-  if (/Failed to fetch|NetworkError/i.test(m)) return 'Could not reach the game servers. Check your connection.';
-  return m;
-}
-
-// ---------- boot ----------
-async function boot() {
-  try { await net.init(); } catch (e) { titleScreen(); toast(friendly(e)); return; }
-  const route = async (user) => {
-    if (!user) return titleScreen();
-    loadingScreen('Finding your ninja…');
-    try {
-      const c = await net.loadCharacter();
-      c ? village(c) : creatorScreen(null);
-    } catch (e) { toast(friendly(e)); titleScreen(); }
-  };
-  const params = new URLSearchParams(location.search);
-  if (params.get('error_description')) toast(params.get('error_description'));
-  // a confirmation or password-reset email link brings the player back here with a one-time token
-  const link = linkParams();
-  if (link) {
-    cleanLinkParams();
-    try { await net.verifyEmailLink(link.token, link.type); }
-    catch (e) { titleScreen(); toast(authMessage(e)); return; }
-    if (link.type === 'recovery') { show(newPasswordCard(h, toast, async () => route(await net.getUser()))); return; }
-    // a trial player confirmed their email: their ninja is saved; now they choose a password for next time
-    if (link.type === 'email_change') {
-      try { localStorage.removeItem('sr_trial_email'); } catch {}
-      toast('Email confirmed. Your ninja is saved! Now choose a password.', 'ok');
-      show(newPasswordCard(h, toast, async () => route(await net.getUser()))); return;
-    }
-    toast('Email confirmed. Welcome to Shinobi Realms!', 'ok');
-  }
-  let routed = false;
-  net.onAuth((u) => { if (routed && u) return; });
-  const u = await net.getUser(); routed = true;
-  if (u && location.search.includes('code=')) history.replaceState({}, '', location.pathname + location.search.replace(/[?&]code=[^&]*/, '').replace(/^&/, '?'));
-  route(u);
-}
-// a badge on every screen of the test server, so it is never mistaken for the real game
-if (net.IS_TEST) document.body.insertAdjacentHTML('beforeend', '<div class="test-badge">TEST SERVER</div>');
-startPixify();
-sharpenText();
-boot();
-
-// Google's own sign-in button: the pop-up comes from our page, so Google shows shinobirealms.com.
-// If Google's script can't load (blocked, offline), our own button stays and uses the older redirect sign-in.
-function googleButton(el, check) {
-  const box = el.querySelector('#gsi'), mine = el.querySelector('#g');
-  if (!box || !mine) return;
-  const s = document.createElement('script');
-  s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-  s.onload = async () => {
-    try {
-      const { raw, hashed } = await net.googleNonce();
-      google.accounts.id.initialize({
-        client_id: net.GOOGLE_CLIENT_ID, nonce: hashed, ux_mode: 'popup', itp_support: true, use_fedcm_for_button: true,
-        callback: async (r) => {
-          box.classList.add('busy');
-          try { await net.signInGoogleToken(r.credential, raw, await check.token()); location.reload(); }
-          catch (err) { box.classList.remove('busy'); check.reset(); toast(authMessage(err)); }
-        },
-      });
-      const w = Math.max(220, Math.min(320, Math.floor(mine.getBoundingClientRect().width) || 300));
-      google.accounts.id.renderButton(box, { type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', logo_alignment: 'left', width: w });
-      box.hidden = false; mine.hidden = true;
-    } catch (e) { console.warn('Google button unavailable, using redirect sign-in', e); }
-  };
-  document.head.appendChild(s);
-}
+  </div>`);c.querySelector(".em").appendChild(D(e.village,24));const f=oe(e.appearance,e.gear);Y(c.querySelector("#pv"),()=>f,{walk:!0,dir:0}),c.querySelector("#out").onclick=()=>r.signOut(),c.querySelector("#edit").onclick=()=>ce(e),c.querySelector("#enter").onclick=()=>W(e),x(c)}async function W(e){H(!1);try{await K(b,e,{profile:async()=>{I(await r.loadCharacter())}})}catch(t){console.error(t),h(k(t)),I(e)}}function ce(e){U(e);const t=b.querySelector("#go"),n=b.querySelector("#name");n.disabled=!0,b.querySelector("#namehint").textContent="Names are permanent.",b.querySelectorAll(".village").forEach(o=>o.disabled=!0),b.querySelector(".bar h2").textContent="Change your look",t.textContent="Save look",t.onclick=async()=>{t.disabled=!0;try{const o=a(),i=await r.updateAppearance(o);I(i)}catch(o){h(k(o)),t.disabled=!1}};function a(){const o=i=>[...b.querySelectorAll("#"+i+" .sw")].findIndex(c=>c.classList.contains("on"));return{hairStyle:_.indexOf(b.querySelector("#hs .val").textContent),bandSpot:P.indexOf(b.querySelector("#bs .val").textContent),hair:o("hair"),skin:o("skin"),outfit:o("outfit"),band:Math.max(0,o("band"))}}}function k(e){const t=e&&e.message||String(e);return/provider is not enabled|Unsupported provider/i.test(t)?"Google sign-in is being switched on. Try again in a few minutes.":/Failed to fetch|NetworkError/i.test(t)?"Could not reach the game servers. Check your connection.":t}async function de(){try{await r.init()}catch(i){N(),h(k(i));return}const e=async i=>{if(!i)return N();re("Finding your ninja\u2026");try{const c=await r.loadCharacter();c?W(c):U(null)}catch(c){h(k(c)),N()}},t=new URLSearchParams(location.search);t.get("error_description")&&h(t.get("error_description"));const n=ae();if(n){ne();try{await r.verifyEmailLink(n.token,n.type)}catch(i){N(),h(O(i));return}if(n.type==="recovery"){x(B(v,h,async()=>e(await r.getUser())));return}if(n.type==="email_change"){try{localStorage.removeItem("sr_trial_email")}catch{}h("Email confirmed. Your ninja is saved! Now choose a password.","ok"),x(B(v,h,async()=>e(await r.getUser())));return}h("Email confirmed. Welcome to Shinobi Realms!","ok")}let a=!1;r.onAuth(i=>{});const o=await r.getUser();a=!0,o&&location.search.includes("code=")&&history.replaceState({},"",location.pathname+location.search.replace(/[?&]code=[^&]*/,"").replace(/^&/,"?")),e(o)}r.IS_TEST&&document.body.insertAdjacentHTML("beforeend",'<div class="test-badge">TEST SERVER</div>'),z(),V(),de();function ue(e,t){const n=e.querySelector("#gsi"),a=e.querySelector("#g");if(!n||!a)return;const o=document.createElement("script");o.src="https://accounts.google.com/gsi/client",o.async=!0,o.onload=async()=>{try{const{raw:i,hashed:c}=await r.googleNonce();google.accounts.id.initialize({client_id:r.GOOGLE_CLIENT_ID,nonce:c,ux_mode:"popup",itp_support:!0,use_fedcm_for_button:!0,callback:async u=>{n.classList.add("busy");try{await r.signInGoogleToken(u.credential,i,await t.token()),location.reload()}catch(p){n.classList.remove("busy"),t.reset(),h(O(p))}}});const f=Math.max(220,Math.min(320,Math.floor(a.getBoundingClientRect().width)||300));google.accounts.id.renderButton(n,{type:"standard",theme:"outline",size:"large",text:"signin_with",shape:"rectangular",logo_alignment:"left",width:f}),n.hidden=!1,a.hidden=!0}catch(i){console.warn("Google button unavailable, using redirect sign-in",i)}},document.head.appendChild(o)}

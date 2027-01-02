@@ -1,80 +1,10 @@
-// Tool Shop: consumable items, weapons and armour (Basic for everyone, Advanced from Chunin), plus the ANBU counter.
-import * as net from './net.js';
-import { itemIconHTML } from './itemicons.js';
-import { gearIconHTML } from './itemicons.js';
-import * as G from './engine.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3000); }
-const n = (x) => Number(x || 0).toLocaleString('en-GB');
-const RANKS = G.RANKS;
-export const SLOT_LABEL = { weapon: 'Weapon', head: 'Head', chest: 'Chest', arms: 'Arms', legs: 'Legs' };
-export function gearLine(g) {
-  if (g.slot === 'weapon') return `+${Math.round(g.boost * 100)}% weapon jutsu · Sword Slash ${g.slash}${g.note ? ' · ' + g.note : ''}`;
-  return `+${g.def} defence${g.set ? ` · part of the ${G.GEAR_SETS[g.set].name}` : ''}${g.note ? ' · ' + g.note : ''}`;
-}
-
-export function openShop(root, char, onChange, startTab = 'items') {
-  const el = h(`<div class="ov board-wrap"><div class="scroll board shop"><h3>🏪 Tool Shop</h3><div class="sh-body"></div><button class="btn ghost" data-x>Close</button></div></div>`);
-  root.appendChild(el);
-  const close = () => el.remove();
-  el.querySelector('[data-x]').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const body = el.querySelector('.sh-body');
-  let busy = false, tab = startTab;
-  const ri = () => Math.max(0, RANKS.indexOf(char.rank)), anbu = () => !!char.anbu_squad;
-  const owns = (id) => (char.owned_gear || []).includes(id), worn = (id) => Object.values(char.gear || {}).includes(id);
-
-  async function run(fn, ok) {
-    busy = true; render();
-    try { const me = await fn(); Object.assign(char, me, { _loadedAt: Date.now() }); ok && toast(ok, 'ok'); onChange && onChange(); } catch (e) { toast(e.message); }
-    busy = false; render();
-  }
-  function itemsTab() {
-    const owned = char.items || {};
-    return `<p class="sub">Pack up to <b>${G.ITEM_SLOTS}</b> kinds before each fight. Carry up to ${G.ITEM_STACK} of each. Cheaper to make your own at the 🔨 Forge.</p>
-      <div class="sh-list">${Object.entries(G.ITEMS).filter(([, it]) => !it.crafted).map(([id, it]) => { const have = owned[id] || 0, full = have >= G.ITEM_STACK, lock = (it.rank || 0) > ri();
-        return `<div class="sh-it ${lock ? 'lock' : ''}"><span class="ic">${itemIconHTML(id, 36, it.icon)}</span><span class="nm"><b>${esc(it.name)}${it.rank ? ' <em class="tag adv">Advanced</em>' : it.power ? ' <em class="tag">Basic</em>' : ''}</b><small>${esc(it.desc)} · ${it.ap} AP</small><small>You have <b>${have}</b>/${G.ITEM_STACK}</small></span>
-          <span class="buy">${lock ? `<small>🔒 ${RANKS[it.rank]} and above</small>` : `<button class="btn small primary" data-b="${id}" data-q="1" ${full || char.ryo < it.price || busy ? 'disabled' : ''}>Buy ${it.price} 💰</button>
-          <button class="btn small ghost" data-b="${id}" data-q="5" ${G.ITEM_STACK - have < 5 || char.ryo < it.price * 5 || busy ? 'disabled' : ''}>×5 · ${it.price * 5}</button>`}</span></div>`; }).join('')}</div>`;
-  }
-  function gearRow(id) {
-    const g = G.GEAR[id], have = owns(id), on = worn(id), lock = g.tier === 'adv' ? ri() < 2 : g.tier === 'anbu' ? !anbu() : false;
-    let act;
-    if (have) act = on ? `<button class="btn small ghost" data-uneq="${g.slot}">Take off</button>` : G.canWear(id, ri(), anbu()) ? `<button class="btn small primary" data-eq="${id}">Equip</button>` : '<small>🔒 Can\'t wear yet</small>';
-    else if (lock) act = `<small>🔒 ${g.tier === 'anbu' ? 'ANBU only' : 'Chunin and above'}</small>`;
-    else act = `<button class="btn small primary" data-g="${id}" ${char.ryo < g.price || busy ? 'disabled' : ''}>Buy ${n(g.price)} 💰</button>`;
-    const tag = g.tier === 'adv' ? '<em class="tag adv">Advanced</em>' : g.tier === 'anbu' ? '<em class="tag anbu">ANBU</em>' : '<em class="tag">Basic</em>';
-    return `<div class="sh-it ${lock && !have ? 'lock' : ''} ${on ? 'worn' : ''}"><span class="ic">${gearIconHTML(id, 36, g.icon)}</span><span class="nm"><b>${esc(g.name)} ${tag}${on ? ' <em class="tag on">Equipped</em>' : have ? ' <em class="tag own">Owned</em>' : ''}</b><small>${SLOT_LABEL[g.slot]} · ${esc(gearLine(g))}</small></span><span class="buy">${act}</span></div>`;
-  }
-  const sold = (pred) => Object.keys(G.GEAR).filter((id) => G.GEAR[id].tier !== 'boss' && G.GEAR[id].tier !== 'crafted' && pred(G.GEAR[id]));
-  function weaponsTab() {
-    return `<p class="sub">A sword makes every weapon technique hit harder and adds <b>Sword Slash</b> (2 AP, range 1) to your fights. Bought once, kept forever.</p>
-      <div class="sh-list">${sold((g) => g.slot === 'weapon' && g.tier !== 'anbu').map(gearRow).join('')}</div>`;
-  }
-  function armourTab() {
-    const set = (k) => sold((g) => g.set === k).map(gearRow).join('');
-    return `<p class="sub">Four pieces: head, chest, arms and legs. Each adds defence; wear all four of a set for bonus health.</p>
-      <h4>Genin Uniform <small>· Basic · full set +5% health</small></h4><div class="sh-list">${set('genin')}</div>
-      <h4>Flak Uniform <small>· Advanced (Chunin+) · full set +8% health</small></h4><div class="sh-list">${set('flak')}</div>`;
-  }
-  function anbuTab() {
-    if (!anbu()) return `<div class="sh-anbu-lock"><div class="ic">🎭</div><h4>ANBU counter</h4><p>Only members of an ANBU squad may buy here. Ask your Kage about the ANBU in the Kage Tower.</p></div>`;
-    return `<p class="sub">Equipment for the village's elite. It comes off automatically if you leave the ANBU.</p>
-      <h4>ANBU Uniform <small>· full set +10% health, +5% dodge</small></h4><div class="sh-list">${sold((g) => g.tier === 'anbu').map(gearRow).join('')}</div>`;
-  }
-  function render() {
-    const tabs = [['items', `${itemIconHTML('pill_heal', 18)} Items`], ['weapons', `${gearIconHTML('katana', 18)} Weapons`], ['armour', `${gearIconHTML('flak_chest', 18)} Armour`], ['anbu', '🎭 ANBU']];
-    body.innerHTML = `<div class="sh-ryo">💰 <b>${n(char.ryo)}</b> ryo</div>
-      <div class="ttabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
-      ${tab === 'items' ? itemsTab() : tab === 'weapons' ? weaponsTab() : tab === 'armour' ? armourTab() : anbuTab()}`;
-    body.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; render(); }));
-    body.querySelectorAll('[data-b]').forEach((b) => (b.onclick = () => run(() => net.buyItem(b.dataset.b, +b.dataset.q), `Bought ${G.ITEMS[b.dataset.b].name}${+b.dataset.q > 1 ? ' ×' + b.dataset.q : ''}!`)));
-    body.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { const g = G.GEAR[b.dataset.g]; run(async () => { await net.buyGear(b.dataset.g); return net.equipGear(g.slot, b.dataset.g); }, `Bought and equipped ${g.name}!`); }));
-    body.querySelectorAll('[data-eq]').forEach((b) => (b.onclick = () => run(() => net.equipGear(G.GEAR[b.dataset.eq].slot, b.dataset.eq), 'Equipped!')));
-    body.querySelectorAll('[data-uneq]').forEach((b) => (b.onclick = () => run(() => net.equipGear(b.dataset.uneq, null), 'Taken off.')));
-  }
-  render();
-  return { close };
-}
+import*as p from"./net.js?v=a8e194c";import{itemIconHTML as k}from"./itemicons.js?v=a8e194c";import{gearIconHTML as E}from"./itemicons.js?v=a8e194c";import*as o from"./engine.js?v=a8e194c";const b=s=>String(s??"").replace(/[&<>"']/g,n=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[n]),w=s=>{const n=document.createElement("template");return n.innerHTML=s.trim(),n.content.firstElementChild};function S(s,n="err"){const u=w(`<div class="toast ${n}">${b(s)}</div>`);document.body.appendChild(u),setTimeout(()=>u.remove(),3e3)}const T=s=>Number(s||0).toLocaleString("en-GB"),B=o.RANKS,U={weapon:"Weapon",head:"Head",chest:"Chest",arms:"Arms",legs:"Legs"};function j(s){return s.slot==="weapon"?`+${Math.round(s.boost*100)}% weapon jutsu \xB7 Sword Slash ${s.slash}${s.note?" \xB7 "+s.note:""}`:`+${s.def} defence${s.set?` \xB7 part of the ${o.GEAR_SETS[s.set].name}`:""}${s.note?" \xB7 "+s.note:""}`}function x(s,n,u,G="items"){const c=w('<div class="ov board-wrap"><div class="scroll board shop"><h3>\u{1F3EA} Tool Shop</h3><div class="sh-body"></div><button class="btn ghost" data-x>Close</button></div></div>');s.appendChild(c);const v=()=>c.remove();c.querySelector("[data-x]").onclick=v,c.addEventListener("click",e=>{e.target===c&&v()});const i=c.querySelector(".sh-body");let d=!1,m=G;const y=()=>Math.max(0,B.indexOf(n.rank)),A=()=>!!n.anbu_squad,C=e=>(n.owned_gear||[]).includes(e),M=e=>Object.values(n.gear||{}).includes(e);async function h(e,a){d=!0,f();try{const t=await e();Object.assign(n,t,{_loadedAt:Date.now()}),a&&S(a,"ok"),u&&u()}catch(t){S(t.message)}d=!1,f()}function I(){const e=n.items||{};return`<p class="sub">Pack up to <b>${o.ITEM_SLOTS}</b> kinds before each fight. Carry up to ${o.ITEM_STACK} of each. Cheaper to make your own at the \u{1F528} Forge.</p>
+      <div class="sh-list">${Object.entries(o.ITEMS).filter(([,a])=>!a.crafted).map(([a,t])=>{const l=e[a]||0,$=l>=o.ITEM_STACK,r=(t.rank||0)>y();return`<div class="sh-it ${r?"lock":""}"><span class="ic">${k(a,36,t.icon)}</span><span class="nm"><b>${b(t.name)}${t.rank?' <em class="tag adv">Advanced</em>':t.power?' <em class="tag">Basic</em>':""}</b><small>${b(t.desc)} \xB7 ${t.ap} AP</small><small>You have <b>${l}</b>/${o.ITEM_STACK}</small></span>
+          <span class="buy">${r?`<small>\u{1F512} ${B[t.rank]} and above</small>`:`<button class="btn small primary" data-b="${a}" data-q="1" ${$||n.ryo<t.price||d?"disabled":""}>Buy ${t.price} \u{1F4B0}</button>
+          <button class="btn small ghost" data-b="${a}" data-q="5" ${o.ITEM_STACK-l<5||n.ryo<t.price*5||d?"disabled":""}>\xD75 \xB7 ${t.price*5}</button>`}</span></div>`}).join("")}</div>`}function g(e){const a=o.GEAR[e],t=C(e),l=M(e),$=a.tier==="adv"?y()<2:a.tier==="anbu"?!A():!1;let r;t?r=l?`<button class="btn small ghost" data-uneq="${a.slot}">Take off</button>`:o.canWear(e,y(),A())?`<button class="btn small primary" data-eq="${e}">Equip</button>`:"<small>\u{1F512} Can't wear yet</small>":$?r=`<small>\u{1F512} ${a.tier==="anbu"?"ANBU only":"Chunin and above"}</small>`:r=`<button class="btn small primary" data-g="${e}" ${n.ryo<a.price||d?"disabled":""}>Buy ${T(a.price)} \u{1F4B0}</button>`;const R=a.tier==="adv"?'<em class="tag adv">Advanced</em>':a.tier==="anbu"?'<em class="tag anbu">ANBU</em>':'<em class="tag">Basic</em>';return`<div class="sh-it ${$&&!t?"lock":""} ${l?"worn":""}"><span class="ic">${E(e,36,a.icon)}</span><span class="nm"><b>${b(a.name)} ${R}${l?' <em class="tag on">Equipped</em>':t?' <em class="tag own">Owned</em>':""}</b><small>${U[a.slot]} \xB7 ${b(j(a))}</small></span><span class="buy">${r}</span></div>`}const q=e=>Object.keys(o.GEAR).filter(a=>o.GEAR[a].tier!=="boss"&&o.GEAR[a].tier!=="crafted"&&e(o.GEAR[a]));function L(){return`<p class="sub">A sword makes every weapon technique hit harder and adds <b>Sword Slash</b> (2 AP, range 1) to your fights. Bought once, kept forever.</p>
+      <div class="sh-list">${q(e=>e.slot==="weapon"&&e.tier!=="anbu").map(g).join("")}</div>`}function _(){const e=a=>q(t=>t.set===a).map(g).join("");return`<p class="sub">Four pieces: head, chest, arms and legs. Each adds defence; wear all four of a set for bonus health.</p>
+      <h4>Genin Uniform <small>\xB7 Basic \xB7 full set +5% health</small></h4><div class="sh-list">${e("genin")}</div>
+      <h4>Flak Uniform <small>\xB7 Advanced (Chunin+) \xB7 full set +8% health</small></h4><div class="sh-list">${e("flak")}</div>`}function N(){return A()?`<p class="sub">Equipment for the village's elite. It comes off automatically if you leave the ANBU.</p>
+      <h4>ANBU Uniform <small>\xB7 full set +10% health, +5% dodge</small></h4><div class="sh-list">${q(e=>e.tier==="anbu").map(g).join("")}</div>`:'<div class="sh-anbu-lock"><div class="ic">\u{1F3AD}</div><h4>ANBU counter</h4><p>Only members of an ANBU squad may buy here. Ask your Kage about the ANBU in the Kage Tower.</p></div>'}function f(){const e=[["items",`${k("pill_heal",18)} Items`],["weapons",`${E("katana",18)} Weapons`],["armour",`${E("flak_chest",18)} Armour`],["anbu","\u{1F3AD} ANBU"]];i.innerHTML=`<div class="sh-ryo">\u{1F4B0} <b>${T(n.ryo)}</b> ryo</div>
+      <div class="ttabs">${e.map(([a,t])=>`<button data-t="${a}" class="${a===m?"on":""}">${t}</button>`).join("")}</div>
+      ${m==="items"?I():m==="weapons"?L():m==="armour"?_():N()}`,i.querySelectorAll("[data-t]").forEach(a=>a.onclick=()=>{m=a.dataset.t,f()}),i.querySelectorAll("[data-b]").forEach(a=>a.onclick=()=>h(()=>p.buyItem(a.dataset.b,+a.dataset.q),`Bought ${o.ITEMS[a.dataset.b].name}${+a.dataset.q>1?" \xD7"+a.dataset.q:""}!`)),i.querySelectorAll("[data-g]").forEach(a=>a.onclick=()=>{const t=o.GEAR[a.dataset.g];h(async()=>(await p.buyGear(a.dataset.g),p.equipGear(t.slot,a.dataset.g)),`Bought and equipped ${t.name}!`)}),i.querySelectorAll("[data-eq]").forEach(a=>a.onclick=()=>h(()=>p.equipGear(o.GEAR[a.dataset.eq].slot,a.dataset.eq),"Equipped!")),i.querySelectorAll("[data-uneq]").forEach(a=>a.onclick=()=>h(()=>p.equipGear(a.dataset.uneq,null),"Taken off."))}return f(),{close:v}}export{U as SLOT_LABEL,j as gearLine,x as openShop};

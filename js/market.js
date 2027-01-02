@@ -1,114 +1,19 @@
-// Auction House: fixed-price listings between players. Boss gear and shop consumables only.
-// 48-hour listings (unsold goods come back), 10% sales tax taken from the seller and removed from the game.
-import * as net from './net.js';
-import { gearIconHTML } from './itemicons.js';
-import * as G from './engine.js';
-import { MATERIALS } from './crafting.js';
-import { gearLine } from './shop.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
-const n = (x) => Number(x || 0).toLocaleString('en-GB');
-const TAX = 0.10;
-const netLine = (price) => { const tax = Math.ceil(price * TAX); return `If it sells you get <b>${n(price - tax)} ryo</b> (10% sales tax: ${n(tax)}).`; };
-const info = (l) => (l.kind === 'gear' ? G.GEAR[l.item_id] : l.kind === 'material' ? MATERIALS[l.item_id] : G.ITEMS[l.item_id]) || { name: l.item_id, icon: '❔' };
-const MAT_PRICE = { 1: 15, 2: 40, 3: 100 }; // a starting price suggestion per material tier
-const ico = (kind, id, it) => gearIconHTML(id, 36, it.icon);
-function left(ts) {
-  const ms = new Date(ts).getTime() - Date.now(); if (ms <= 0) return 'ending';
-  const hrs = Math.floor(ms / 3600e3), m = Math.floor((ms % 3600e3) / 60e3);
-  return hrs ? `${hrs}h ${m}m left` : `${m}m left`;
-}
-
-export function openMarket(root, char, onChange) {
-  const el = h(`<div class="ov board-wrap"><div class="scroll board shop market"><h3>⚖️ Auction House</h3><div class="sh-body"><p class="sub">Loading the market…</p></div><button class="btn ghost" data-x>Close</button></div></div>`);
-  root.appendChild(el);
-  const close = () => el.remove();
-  el.querySelector('[data-x]').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const body = el.querySelector('.sh-body');
-  let tab = 'browse', filter = 'all', data = { listings: [], mine: [], bought: [] }, busy = false, sell = null;
-  const genin = () => G.RANKS.indexOf(char.rank) >= 1;
-
-  async function load() {
-    try { data = await net.marketBrowse(); } catch (e) { toast(e.message); }
-    render();
-  }
-  async function run(fn, ok) {
-    busy = true; render();
-    try { const me = await fn(); Object.assign(char, me, { _loadedAt: Date.now() }); ok && toast(ok, 'ok'); onChange && onChange(); data = await net.marketBrowse(); } catch (e) { toast(e.message); }
-    busy = false; render();
-  }
-
-  function browseTab() {
-    const list = data.listings.filter((l) => filter === 'all' || l.kind === filter);
-    const owns = (id) => (char.owned_gear || []).includes(id);
-    return `<div class="mk-filter">${[['all', 'All'], ['gear', '⚔️ Gear'], ['item', '💊 Items'], ['material', '🎒 Materials']].map(([k, t]) => `<button class="chip ${k === filter ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
-      ${list.length ? `<div class="sh-list">${list.map((l) => { const it = info(l), have = (char.items || {})[l.item_id] || 0;
-        const why = char.ryo < l.price ? 'Not enough ryo' : l.kind === 'item' && have + l.qty > G.ITEM_STACK ? `Carry limit (${have}/${G.ITEM_STACK})` : l.kind === 'item' && (it.rank || 0) > G.RANKS.indexOf(char.rank) ? 'Chunin and above' : '';
-        return `<div class="sh-it"><span class="ic">${ico(l.kind, l.item_id, it)}</span><span class="nm"><b>${esc(it.name)}${l.qty > 1 ? ` ×${l.qty}` : ''}${l.kind === 'gear' ? (it.tier === 'crafted' ? ' <em class="tag crafted">Crafted</em>' : ' <em class="tag boss">Boss drop</em>') : ''}</b>
-          <small>${l.kind === 'gear' ? esc(gearLine(it)) : esc(it.desc || '')}</small><small class="mk-meta">Seller: ${esc(l.seller_name)} · ${left(l.expires_at)}</small></span>
-          <span class="buy"><button class="btn small primary" data-buy="${l.id}" ${busy || !genin() || why ? 'disabled' : ''}>Buy ${n(l.price)} 💰</button>${why ? `<small>${why}</small>` : ''}</span></div>`; }).join('')}</div>`
-      : `<p class="mk-empty">Nothing for sale${filter === 'all' ? '' : ' in this section'} right now. Check back later, or list something of your own!</p>`}`;
-  }
-
-  function sellTab() {
-    const worn = Object.values(char.gear || {});
-    const ownedAll = char.owned_gear || [], cnt = (id) => ownedAll.filter((x) => x === id).length;
-    const gear = [...new Set(ownedAll)].filter((id) => G.GEAR[id] && (G.GEAR[id].tier === 'boss' || G.GEAR[id].tier === 'crafted'));
-    const mats = Object.entries(char.materials || {}).filter(([id, q]) => MATERIALS[id] && q > 0);
-    const items = Object.entries(char.items || {}).filter(([id, q]) => G.ITEMS[id] && q > 0);
-    const active = data.mine.filter((l) => l.status === 'active').length;
-    if (sell) {
-      const it = info({ kind: sell.kind, item_id: sell.id }), max = sell.kind === 'gear' ? 1 : sell.kind === 'material' ? Math.min(50, (char.materials || {})[sell.id] || 0) : Math.min(10, (char.items || {})[sell.id] || 0);
-      return `<div class="mk-sell"><div class="sh-it"><span class="ic">${ico(sell.kind, sell.id, it)}</span><span class="nm"><b>${esc(it.name)}</b><small>${sell.kind === 'gear' ? esc(gearLine(it)) : esc(it.desc)}</small></span></div>
-        ${sell.kind !== 'gear' ? `<label>How many <input type="number" min="1" max="${max}" value="${sell.qty}" data-in="qty"> <small>of ${max}</small></label>` : ''}
-        <label>Price for ${sell.kind !== 'gear' && sell.qty > 1 ? `all ${sell.qty}` : 'it'} <input type="number" min="1" max="10000000" value="${sell.price}" data-in="price"> 💰</label>
-        ${sell.kind === 'item' && it.price ? `<small>Tool Shop price: ${n(it.price * sell.qty)} ryo</small>` : ''}
-        <p class="mk-get"><span class="mk-net">${netLine(sell.price)}</span><br><small>Listings last 48 hours. Unsold goods come back to you.</small></p>
-        <div class="row"><button class="btn primary" data-list ${busy ? 'disabled' : ''}>List for sale</button><button class="btn ghost" data-back>Back</button></div></div>`;
-    }
-    return `<p class="sub">Sell boss gear, crafted gear, spare items or materials to other ninja. ${active}/10 listings in use.</p>
-      ${!genin() ? '<p class="mk-empty">🔒 The Auction House is for Genin and above.</p>' : ''}
-      <h4>Gear</h4>${gear.length ? `<div class="sh-list">${gear.map((id) => { const g = G.GEAR[id], on = worn.includes(id) && cnt(id) < 2;
-        return `<div class="sh-it"><span class="ic">${gearIconHTML(id, 36, g.icon)}</span><span class="nm"><b>${esc(g.name)}${cnt(id) > 1 ? ` ×${cnt(id)}` : ''}</b><small>${esc(gearLine(g))}</small></span>
-          <span class="buy">${on ? '<small>Equipped: take it off first</small>' : `<button class="btn small" data-sell="gear:${id}" ${busy || !genin() || active >= 10 ? 'disabled' : ''}>Sell…</button>`}</span></div>`; }).join('')}</div>` : '<p class="mk-empty">No boss drops or crafted gear yet.</p>'}
-      <h4>Items</h4>${items.length ? `<div class="sh-list">${items.map(([id, q]) => { const it = G.ITEMS[id];
-        return `<div class="sh-it"><span class="ic">${gearIconHTML(id, 36, it.icon)}</span><span class="nm"><b>${esc(it.name)} ×${q}</b><small>${esc(it.desc)}</small></span>
-          <span class="buy"><button class="btn small" data-sell="item:${id}" ${busy || !genin() || active >= 10 ? 'disabled' : ''}>Sell…</button></span></div>`; }).join('')}</div>` : '<p class="mk-empty">No items to sell.</p>'}
-      <h4>Materials</h4>${mats.length ? `<div class="sh-list">${mats.map(([id, q]) => { const m = MATERIALS[id];
-        return `<div class="sh-it"><span class="ic">${gearIconHTML(id, 36, '📦')}</span><span class="nm"><b>${esc(m.name)} ×${q}</b><small>${esc(m.desc)}</small></span>
-          <span class="buy"><button class="btn small" data-sell="material:${id}" ${busy || !genin() || active >= 10 ? 'disabled' : ''}>Sell…</button></span></div>`; }).join('')}</div>` : '<p class="mk-empty">No materials. Gather some at the Mine, Hunting Grounds or Herb Garden.</p>'}`;
-  }
-
-  function mineTab() {
-    const row = (l, extra) => { const it = info(l); return `<div class="sh-it ${l.status !== 'active' ? 'lock' : ''}"><span class="ic">${ico(l.kind, l.item_id, it)}</span><span class="nm"><b>${esc(it.name)}${l.qty > 1 ? ` ×${l.qty}` : ''} · ${n(l.price)} 💰</b><small>${extra}</small></span>${l.status === 'active' && l.seller === char.user_id ? `<span class="buy"><button class="btn small ghost" data-cancel="${l.id}" ${busy ? 'disabled' : ''}>Cancel</button></span>` : ''}</div>`; };
-    const mine = data.mine.map((l) => row(l, l.status === 'active' ? `On sale · ${left(l.expires_at)}` : l.status === 'sold' ? `✅ Sold to ${esc(l.buyer_name)} · you got ${n(l.price - (l.tax || 0))} ryo` : l.status === 'expired' ? '⌛ Expired · returned to you' : 'Cancelled · returned to you'));
-    const bought = data.bought.map((l) => row(l, `🛍️ Bought from ${esc(l.seller_name)}`));
-    return `<h4>My listings</h4>${mine.length ? `<div class="sh-list">${mine.join('')}</div>` : '<p class="mk-empty">You have nothing listed.</p>'}
-      ${bought.length ? `<h4>Recent purchases</h4><div class="sh-list">${bought.join('')}</div>` : ''}`;
-  }
-
-  function render() {
-    body.innerHTML = `<div class="sh-ryo">💰 ${n(char.ryo)} ryo</div>
-      <div class="ttabs">${[['browse', 'Buy'], ['sell', 'Sell'], ['mine', 'My listings']].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
-      ${tab === 'browse' ? browseTab() : tab === 'sell' ? sellTab() : mineTab()}`;
-    body.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; sell = null; render(); }));
-    body.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; render(); }));
-    body.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => { const l = data.listings.find((x) => x.id === b.dataset.buy); run(() => net.marketBuy(b.dataset.buy), `Bought ${info(l).name}${l.qty > 1 ? ' ×' + l.qty : ''}!`); }));
-    body.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => run(() => net.marketCancel(b.dataset.cancel), 'Listing cancelled. Your goods are back.')));
-    body.querySelectorAll('[data-sell]').forEach((b) => (b.onclick = () => {
-      const [kind, id] = b.dataset.sell.split(':'), base = kind === 'item' ? (G.ITEMS[id].price || 300) : kind === 'material' ? MAT_PRICE[MATERIALS[id].tier] : 1000;
-      sell = { kind, id, qty: 1, price: base }; render();
-    }));
-    const q = body.querySelector('[data-in=qty]'), p = body.querySelector('[data-in=price]');
-    if (q) q.onchange = () => { sell.qty = Math.max(1, Math.min(+q.max, Math.floor(+q.value || 1))); render(); };
-    if (p) p.oninput = () => { sell.price = Math.max(1, Math.min(10000000, Math.floor(+p.value || 1))); const g = body.querySelector('.mk-net'); if (g) g.innerHTML = netLine(sell.price); };
-    const back = body.querySelector('[data-back]'); if (back) back.onclick = () => { sell = null; render(); };
-    const go = body.querySelector('[data-list]');
-    if (go) go.onclick = () => { const s = sell; sell = null; tab = 'mine'; run(() => net.marketList(s.kind, s.id, s.qty, s.price), 'Listed! It will sell to the first ninja who buys it.'); };
-  }
-  load();
-  return { close };
-}
+import*as w from"./net.js?v=a8e194c";import{gearIconHTML as A}from"./itemicons.js?v=a8e194c";import*as u from"./engine.js?v=a8e194c";import{MATERIALS as E}from"./crafting.js?v=a8e194c";import{gearLine as L}from"./shop.js?v=a8e194c";const c=l=>String(l??"").replace(/[&<>"']/g,n=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[n]),G=l=>{const n=document.createElement("template");return n.innerHTML=l.trim(),n.content.firstElementChild};function j(l,n="err"){const b=G(`<div class="toast ${n}">${c(l)}</div>`);document.body.appendChild(b),setTimeout(()=>b.remove(),3500)}const v=l=>Number(l||0).toLocaleString("en-GB"),K=.1,I=l=>{const n=Math.ceil(l*K);return`If it sells you get <b>${v(l-n)} ryo</b> (10% sales tax: ${v(n)}).`},T=l=>(l.kind==="gear"?u.GEAR[l.item_id]:l.kind==="material"?E[l.item_id]:u.ITEMS[l.item_id])||{name:l.item_id,icon:"\u2754"},D={1:15,2:40,3:100},C=(l,n,b)=>A(n,36,b.icon);function B(l){const n=new Date(l).getTime()-Date.now();if(n<=0)return"ending";const b=Math.floor(n/36e5),y=Math.floor(n%36e5/6e4);return b?`${b}h ${y}m left`:`${y}m left`}function X(l,n,b){const y=G('<div class="ov board-wrap"><div class="scroll board shop market"><h3>\u2696\uFE0F Auction House</h3><div class="sh-body"><p class="sub">Loading the market\u2026</p></div><button class="btn ghost" data-x>Close</button></div></div>');l.appendChild(y);const _=()=>y.remove();y.querySelector("[data-x]").onclick=_,y.addEventListener("click",r=>{r.target===y&&_()});const p=y.querySelector(".sh-body");let S="browse",q="all",k={listings:[],mine:[],bought:[]},h=!1,i=null;const M=()=>u.RANKS.indexOf(n.rank)>=1;async function R(){try{k=await w.marketBrowse()}catch(r){j(r.message)}f()}async function x(r,d){h=!0,f();try{const t=await r();Object.assign(n,t,{_loadedAt:Date.now()}),d&&j(d,"ok"),b&&b(),k=await w.marketBrowse()}catch(t){j(t.message)}h=!1,f()}function H(){const r=k.listings.filter(t=>q==="all"||t.kind===q),d=t=>(n.owned_gear||[]).includes(t);return`<div class="mk-filter">${[["all","All"],["gear","\u2694\uFE0F Gear"],["item","\u{1F48A} Items"],["material","\u{1F392} Materials"]].map(([t,s])=>`<button class="chip ${t===q?"on":""}" data-f="${t}">${s}</button>`).join("")}</div>
+      ${r.length?`<div class="sh-list">${r.map(t=>{const s=T(t),a=(n.items||{})[t.item_id]||0,o=n.ryo<t.price?"Not enough ryo":t.kind==="item"&&a+t.qty>u.ITEM_STACK?`Carry limit (${a}/${u.ITEM_STACK})`:t.kind==="item"&&(s.rank||0)>u.RANKS.indexOf(n.rank)?"Chunin and above":"";return`<div class="sh-it"><span class="ic">${C(t.kind,t.item_id,s)}</span><span class="nm"><b>${c(s.name)}${t.qty>1?` \xD7${t.qty}`:""}${t.kind==="gear"?s.tier==="crafted"?' <em class="tag crafted">Crafted</em>':' <em class="tag boss">Boss drop</em>':""}</b>
+          <small>${t.kind==="gear"?c(L(s)):c(s.desc||"")}</small><small class="mk-meta">Seller: ${c(t.seller_name)} \xB7 ${B(t.expires_at)}</small></span>
+          <span class="buy"><button class="btn small primary" data-buy="${t.id}" ${h||!M()||o?"disabled":""}>Buy ${v(t.price)} \u{1F4B0}</button>${o?`<small>${o}</small>`:""}</span></div>`}).join("")}</div>`:`<p class="mk-empty">Nothing for sale${q==="all"?"":" in this section"} right now. Check back later, or list something of your own!</p>`}`}function N(){const r=Object.values(n.gear||{}),d=n.owned_gear||[],t=e=>d.filter(m=>m===e).length,s=[...new Set(d)].filter(e=>u.GEAR[e]&&(u.GEAR[e].tier==="boss"||u.GEAR[e].tier==="crafted")),a=Object.entries(n.materials||{}).filter(([e,m])=>E[e]&&m>0),o=Object.entries(n.items||{}).filter(([e,m])=>u.ITEMS[e]&&m>0),$=k.mine.filter(e=>e.status==="active").length;if(i){const e=T({kind:i.kind,item_id:i.id}),m=i.kind==="gear"?1:i.kind==="material"?Math.min(50,(n.materials||{})[i.id]||0):Math.min(10,(n.items||{})[i.id]||0);return`<div class="mk-sell"><div class="sh-it"><span class="ic">${C(i.kind,i.id,e)}</span><span class="nm"><b>${c(e.name)}</b><small>${i.kind==="gear"?c(L(e)):c(e.desc)}</small></span></div>
+        ${i.kind!=="gear"?`<label>How many <input type="number" min="1" max="${m}" value="${i.qty}" data-in="qty"> <small>of ${m}</small></label>`:""}
+        <label>Price for ${i.kind!=="gear"&&i.qty>1?`all ${i.qty}`:"it"} <input type="number" min="1" max="10000000" value="${i.price}" data-in="price"> \u{1F4B0}</label>
+        ${i.kind==="item"&&e.price?`<small>Tool Shop price: ${v(e.price*i.qty)} ryo</small>`:""}
+        <p class="mk-get"><span class="mk-net">${I(i.price)}</span><br><small>Listings last 48 hours. Unsold goods come back to you.</small></p>
+        <div class="row"><button class="btn primary" data-list ${h?"disabled":""}>List for sale</button><button class="btn ghost" data-back>Back</button></div></div>`}return`<p class="sub">Sell boss gear, crafted gear, spare items or materials to other ninja. ${$}/10 listings in use.</p>
+      ${M()?"":'<p class="mk-empty">\u{1F512} The Auction House is for Genin and above.</p>'}
+      <h4>Gear</h4>${s.length?`<div class="sh-list">${s.map(e=>{const m=u.GEAR[e],g=r.includes(e)&&t(e)<2;return`<div class="sh-it"><span class="ic">${A(e,36,m.icon)}</span><span class="nm"><b>${c(m.name)}${t(e)>1?` \xD7${t(e)}`:""}</b><small>${c(L(m))}</small></span>
+          <span class="buy">${g?"<small>Equipped: take it off first</small>":`<button class="btn small" data-sell="gear:${e}" ${h||!M()||$>=10?"disabled":""}>Sell\u2026</button>`}</span></div>`}).join("")}</div>`:'<p class="mk-empty">No boss drops or crafted gear yet.</p>'}
+      <h4>Items</h4>${o.length?`<div class="sh-list">${o.map(([e,m])=>{const g=u.ITEMS[e];return`<div class="sh-it"><span class="ic">${A(e,36,g.icon)}</span><span class="nm"><b>${c(g.name)} \xD7${m}</b><small>${c(g.desc)}</small></span>
+          <span class="buy"><button class="btn small" data-sell="item:${e}" ${h||!M()||$>=10?"disabled":""}>Sell\u2026</button></span></div>`}).join("")}</div>`:'<p class="mk-empty">No items to sell.</p>'}
+      <h4>Materials</h4>${a.length?`<div class="sh-list">${a.map(([e,m])=>{const g=E[e];return`<div class="sh-it"><span class="ic">${A(e,36,"\u{1F4E6}")}</span><span class="nm"><b>${c(g.name)} \xD7${m}</b><small>${c(g.desc)}</small></span>
+          <span class="buy"><button class="btn small" data-sell="material:${e}" ${h||!M()||$>=10?"disabled":""}>Sell\u2026</button></span></div>`}).join("")}</div>`:'<p class="mk-empty">No materials. Gather some at the Mine, Hunting Grounds or Herb Garden.</p>'}`}function O(){const r=(s,a)=>{const o=T(s);return`<div class="sh-it ${s.status!=="active"?"lock":""}"><span class="ic">${C(s.kind,s.item_id,o)}</span><span class="nm"><b>${c(o.name)}${s.qty>1?` \xD7${s.qty}`:""} \xB7 ${v(s.price)} \u{1F4B0}</b><small>${a}</small></span>${s.status==="active"&&s.seller===n.user_id?`<span class="buy"><button class="btn small ghost" data-cancel="${s.id}" ${h?"disabled":""}>Cancel</button></span>`:""}</div>`},d=k.mine.map(s=>r(s,s.status==="active"?`On sale \xB7 ${B(s.expires_at)}`:s.status==="sold"?`\u2705 Sold to ${c(s.buyer_name)} \xB7 you got ${v(s.price-(s.tax||0))} ryo`:s.status==="expired"?"\u231B Expired \xB7 returned to you":"Cancelled \xB7 returned to you")),t=k.bought.map(s=>r(s,`\u{1F6CD}\uFE0F Bought from ${c(s.seller_name)}`));return`<h4>My listings</h4>${d.length?`<div class="sh-list">${d.join("")}</div>`:'<p class="mk-empty">You have nothing listed.</p>'}
+      ${t.length?`<h4>Recent purchases</h4><div class="sh-list">${t.join("")}</div>`:""}`}function f(){p.innerHTML=`<div class="sh-ryo">\u{1F4B0} ${v(n.ryo)} ryo</div>
+      <div class="ttabs">${[["browse","Buy"],["sell","Sell"],["mine","My listings"]].map(([a,o])=>`<button data-t="${a}" class="${a===S?"on":""}">${o}</button>`).join("")}</div>
+      ${S==="browse"?H():S==="sell"?N():O()}`,p.querySelectorAll("[data-t]").forEach(a=>a.onclick=()=>{S=a.dataset.t,i=null,f()}),p.querySelectorAll("[data-f]").forEach(a=>a.onclick=()=>{q=a.dataset.f,f()}),p.querySelectorAll("[data-buy]").forEach(a=>a.onclick=()=>{const o=k.listings.find($=>$.id===a.dataset.buy);x(()=>w.marketBuy(a.dataset.buy),`Bought ${T(o).name}${o.qty>1?" \xD7"+o.qty:""}!`)}),p.querySelectorAll("[data-cancel]").forEach(a=>a.onclick=()=>x(()=>w.marketCancel(a.dataset.cancel),"Listing cancelled. Your goods are back.")),p.querySelectorAll("[data-sell]").forEach(a=>a.onclick=()=>{const[o,$]=a.dataset.sell.split(":"),e=o==="item"?u.ITEMS[$].price||300:o==="material"?D[E[$].tier]:1e3;i={kind:o,id:$,qty:1,price:e},f()});const r=p.querySelector("[data-in=qty]"),d=p.querySelector("[data-in=price]");r&&(r.onchange=()=>{i.qty=Math.max(1,Math.min(+r.max,Math.floor(+r.value||1))),f()}),d&&(d.oninput=()=>{i.price=Math.max(1,Math.min(1e7,Math.floor(+d.value||1)));const a=p.querySelector(".mk-net");a&&(a.innerHTML=I(i.price))});const t=p.querySelector("[data-back]");t&&(t.onclick=()=>{i=null,f()});const s=p.querySelector("[data-list]");s&&(s.onclick=()=>{const a=i;i=null,S="mine",x(()=>w.marketList(a.kind,a.id,a.qty,a.price),"Listed! It will sell to the first ninja who buys it.")})}return R(),{close:_}}export{X as openMarket};

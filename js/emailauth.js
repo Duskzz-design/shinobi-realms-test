@@ -1,166 +1,31 @@
-// Email + password accounts, and the human check (Cloudflare Turnstile) shared by every way of signing in.
-import * as net from './net.js';
-
-export const TURNSTILE_SITE_KEY = '0x4AAAAAAF_-YNdCR9rZ9kgK';
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// ---------- human check ----------
-// One widget on the sign-in card. It is usually invisible and only asks the player to tick a box if Cloudflare is unsure.
-// Each token works once, so the widget is reset after every sign-in attempt.
-let tsScript = null;
-function loadTurnstile() {
-  if (window.turnstile) return Promise.resolve(window.turnstile);
-  if (!tsScript) tsScript = new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    s.async = true; s.onload = () => res(window.turnstile); s.onerror = () => rej(new Error('human check unavailable'));
-    document.head.appendChild(s);
-  });
-  return tsScript;
-}
-export function humanCheck(box) {
-  // The test server has the human check switched off (CEO, 19 Nov 2026): no widget, no waiting.
-  if (net.IS_TEST) { if (box) box.hidden = true; return { token: async () => null, reset() {} }; }
-  let id = null, token = null, waiters = [], failed = false;
-  const settle = (t) => { token = t; const w = waiters; waiters = []; w.forEach((f) => f(t)); };
-  loadTurnstile().then((ts) => {
-    id = ts.render(box, {
-      sitekey: TURNSTILE_SITE_KEY, appearance: 'interaction-only', theme: 'light', action: 'signin',
-      callback: (t) => { box.classList.remove('need'); settle(t); },
-      // Cloudflare is unsure and wants a tick: make the box impossible to miss
-      'before-interactive-callback': () => { box.classList.add('need'); box.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
-      'expired-callback': () => { token = null; },
-      'error-callback': () => { failed = true; settle(null); },
-    });
-  }).catch(() => { failed = true; settle(null); });
-  return {
-    // resolves with a token, or null if the check could not run (sign-in is still attempted; the server decides)
-    token(timeoutMs = 120000) {
-      if (token) { const t = token; token = null; return Promise.resolve(t); }
-      if (failed) return Promise.resolve(null);
-      return new Promise((res) => {
-        const timer = setTimeout(() => res(null), timeoutMs);
-        waiters.push((t) => { clearTimeout(timer); token = null; res(t); });
-      });
-    },
-    reset() { token = null; if (id !== null && window.turnstile) try { window.turnstile.reset(id); } catch {} },
-  };
-}
-
-// ---------- messages ----------
-export function authMessage(err) {
-  const m = (err && err.message) || String(err || '');
-  if (/Invalid login credentials/i.test(m)) return 'Wrong email or password.';
-  if (/Email not confirmed/i.test(m)) return 'Please confirm your email first: click the link we sent you.';
-  if (/captcha/i.test(m)) return 'The human check did not go through. Please try again.';
-  if (/rate limit|too many/i.test(m)) return 'Too many tries. Please wait a few minutes and try again.';
-  if (/security purposes.*after (\d+) seconds/i.test(m)) return `Please wait ${m.match(/after (\d+) seconds/i)[1]} seconds before trying again.`;
-  if (/Password should|weak password|pwned/i.test(m)) return 'Please choose a stronger password: at least 8 characters, with letters and numbers.';
-  if (/invalid.*email|Unable to validate email/i.test(m)) return 'That email address does not look right.';
-  if (/expired|invalid.*(token|otp|link)/i.test(m)) return 'That link has expired or was already used. Please ask for a new one.';
-  if (/Failed to fetch|NetworkError/i.test(m)) return 'Could not reach the game servers. Check your connection.';
-  return m;
-}
-export const passwordProblem = (pw) => (pw.length < 8 ? 'Your password needs at least 8 characters.' : !/[A-Za-z]/.test(pw) || !/\d/.test(pw) ? 'Your password needs both letters and numbers.' : null);
-const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
-
-// ---------- the email panel on the sign-in card ----------
-// el: the title screen; check: humanCheck(); toast: the game's message popup
-export function mountEmail(el, check, toast) {
-  const open = el.querySelector('#emOpen'), box = el.querySelector('#emailBox');
-  if (!open || !box) return;
-  let mode = 'signup';
-  const render = () => {
-    box.innerHTML = mode === 'sent' || mode === 'resetSent' ? sentView() : formView();
-    wire();
-  };
-  let lastEmail = '';
-  const formView = () => `
+import*as b from"./net.js?v=a8e194c";const $="0x4AAAAAAF_-YNdCR9rZ9kgK",k=n=>String(n).replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t]);let v=null;function C(){return window.turnstile?Promise.resolve(window.turnstile):(v||(v=new Promise((n,t)=>{const a=document.createElement("script");a.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",a.async=!0,a.onload=()=>n(window.turnstile),a.onerror=()=>t(new Error("human check unavailable")),document.head.appendChild(a)})),v)}function E(n){if(b.IS_TEST)return n&&(n.hidden=!0),{token:async()=>null,reset(){}};let t=null,a=null,i=[],s=!1;const e=o=>{a=o;const r=i;i=[],r.forEach(u=>u(o))};return C().then(o=>{t=o.render(n,{sitekey:$,appearance:"interaction-only",theme:"light",action:"signin",callback:r=>{n.classList.remove("need"),e(r)},"before-interactive-callback":()=>{n.classList.add("need"),n.scrollIntoView({block:"center",behavior:"smooth"})},"expired-callback":()=>{a=null},"error-callback":()=>{s=!0,e(null)}})}).catch(()=>{s=!0,e(null)}),{token(o=12e4){if(a){const r=a;return a=null,Promise.resolve(r)}return s?Promise.resolve(null):new Promise(r=>{const u=setTimeout(()=>r(null),o);i.push(f=>{clearTimeout(u),a=null,r(f)})})},reset(){if(a=null,t!==null&&window.turnstile)try{window.turnstile.reset(t)}catch{}}}}function S(n){const t=n&&n.message||String(n||"");return/Invalid login credentials/i.test(t)?"Wrong email or password.":/Email not confirmed/i.test(t)?"Please confirm your email first: click the link we sent you.":/captcha/i.test(t)?"The human check did not go through. Please try again.":/rate limit|too many/i.test(t)?"Too many tries. Please wait a few minutes and try again.":/security purposes.*after (\d+) seconds/i.test(t)?`Please wait ${t.match(/after (\d+) seconds/i)[1]} seconds before trying again.`:/Password should|weak password|pwned/i.test(t)?"Please choose a stronger password: at least 8 characters, with letters and numbers.":/invalid.*email|Unable to validate email/i.test(t)?"That email address does not look right.":/expired|invalid.*(token|otp|link)/i.test(t)?"That link has expired or was already used. Please ask for a new one.":/Failed to fetch|NetworkError/i.test(t)?"Could not reach the game servers. Check your connection.":t}const P=n=>n.length<8?"Your password needs at least 8 characters.":!/[A-Za-z]/.test(n)||!/\d/.test(n)?"Your password needs both letters and numbers.":null,q=n=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(n);function T(n,t,a){const i=n.querySelector("#emOpen"),s=n.querySelector("#emailBox");if(!i||!s)return;let e="signup";const o=()=>{s.innerHTML=e==="sent"||e==="resetSent"?f():u(),y()};let r="";const u=()=>`
     <div class="em-tabs" role="tablist">
-      <button type="button" role="tab" class="${mode === 'signup' ? 'on' : ''}" data-m="signup" aria-selected="${mode === 'signup'}">Sign up</button>
-      <button type="button" role="tab" class="${mode !== 'signup' ? 'on' : ''}" data-m="login" aria-selected="${mode !== 'signup'}">Log in</button>
+      <button type="button" role="tab" class="${e==="signup"?"on":""}" data-m="signup" aria-selected="${e==="signup"}">Sign up</button>
+      <button type="button" role="tab" class="${e!=="signup"?"on":""}" data-m="login" aria-selected="${e!=="signup"}">Log in</button>
     </div>
     <form class="em-form" novalidate>
-      ${mode === 'forgot' ? '<p class="em-hint">Enter your email and we will send you a link to choose a new password.</p>' : ''}
-      <label>Email<input name="email" type="email" autocomplete="email" inputmode="email" required value="${esc(lastEmail)}"></label>
-      ${mode !== 'forgot' ? `<label>Password<input name="pw" type="password" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" required minlength="8"></label>` : ''}
-      ${mode === 'signup' ? `<label>Password again<input name="pw2" type="password" autocomplete="new-password" required></label>
+      ${e==="forgot"?'<p class="em-hint">Enter your email and we will send you a link to choose a new password.</p>':""}
+      <label>Email<input name="email" type="email" autocomplete="email" inputmode="email" required value="${k(r)}"></label>
+      ${e!=="forgot"?`<label>Password<input name="pw" type="password" autocomplete="${e==="signup"?"new-password":"current-password"}" required minlength="8"></label>`:""}
+      ${e==="signup"?`<label>Password again<input name="pw2" type="password" autocomplete="new-password" required></label>
         <p class="em-hint">At least 8 characters, with letters and numbers.</p>
-        <label class="em-check"><input name="news" type="checkbox"> <span>Send me game news (updates, events, new seasons). You can stop any time.</span></label>` : ''}
+        <label class="em-check"><input name="news" type="checkbox"> <span>Send me game news (updates, events, new seasons). You can stop any time.</span></label>`:""}
       <p class="em-err" hidden></p>
-      <button class="btn primary em-go" type="submit">${mode === 'signup' ? 'Create account' : mode === 'login' ? 'Log in' : 'Send reset link'}</button>
-      ${mode === 'login' ? '<button type="button" class="linkbtn" data-m="forgot">Forgot your password?</button>' : ''}
-      ${mode === 'forgot' ? '<button type="button" class="linkbtn" data-m="login">Back to log in</button>' : ''}
-      ${mode === 'signup' ? '<p class="em-fine">By creating an account you agree to our <a href="../terms.html" target="_blank" rel="noopener">Terms</a> and <a href="../privacy.html" target="_blank" rel="noopener">Privacy policy</a>.</p>' : ''}
+      <button class="btn primary em-go" type="submit">${e==="signup"?"Create account":e==="login"?"Log in":"Send reset link"}</button>
+      ${e==="login"?'<button type="button" class="linkbtn" data-m="forgot">Forgot your password?</button>':""}
+      ${e==="forgot"?'<button type="button" class="linkbtn" data-m="login">Back to log in</button>':""}
+      ${e==="signup"?'<p class="em-fine">By creating an account you agree to our <a href="../terms.html" target="_blank" rel="noopener">Terms</a> and <a href="../privacy.html" target="_blank" rel="noopener">Privacy policy</a>.</p>':""}
       <button type="button" class="linkbtn em-resend" hidden>Send the confirmation email again</button>
-    </form>`;
-  const sentView = () => `
+    </form>`,f=()=>`
     <div class="em-sent">
-      <div class="em-mail">✉️</div>
+      <div class="em-mail">\u2709\uFE0F</div>
       <b>Check your inbox</b>
-      <p>${mode === 'sent' ? `We sent a link to <b>${esc(lastEmail)}</b>. Click it to confirm your email, then you can create your ninja.` : `If an account exists for <b>${esc(lastEmail)}</b>, we sent it a link to choose a new password.`}</p>
+      <p>${e==="sent"?`We sent a link to <b>${k(r)}</b>. Click it to confirm your email, then you can create your ninja.`:`If an account exists for <b>${k(r)}</b>, we sent it a link to choose a new password.`}</p>
       <p class="em-hint">It can take a minute. Check your spam folder too.</p>
       <p class="em-err" hidden></p>
-      ${mode === 'sent' ? '<button type="button" class="btn small em-resend">Send it again</button>' : ''}
+      ${e==="sent"?'<button type="button" class="btn small em-resend">Send it again</button>':""}
       <button type="button" class="linkbtn" data-m="login">Back to log in</button>
-    </div>`;
-  const wire = () => {
-    box.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { const f = box.querySelector('[name=email]'); if (f) lastEmail = f.value.trim(); mode = b.dataset.m; render(); }));
-    const err = box.querySelector('.em-err'), resend = box.querySelector('.em-resend');
-    const say = (msg) => { if (err) { err.textContent = msg; err.hidden = !msg; } };
-    if (resend) resend.onclick = async () => {
-      resend.disabled = true; say('');
-      try { await net.resendSignupEmail(lastEmail, await check.token()); toast('Sent! Check your inbox.', 'ok'); }
-      catch (e) { say(authMessage(e)); } finally { check.reset(); resend.disabled = false; }
-    };
-    const form = box.querySelector('form');
-    if (!form) return;
-    form.onsubmit = async (ev) => {
-      ev.preventDefault(); say('');
-      const go = form.querySelector('.em-go'), email = form.email.value.trim();
-      lastEmail = email;
-      if (!emailOk(email)) return say('Please enter a valid email address.');
-      if (mode === 'signup') {
-        const p = passwordProblem(form.pw.value); if (p) return say(p);
-        if (form.pw.value !== form.pw2.value) return say('The two passwords do not match.');
-      } else if (mode === 'login' && !form.pw.value) return say('Please enter your password.');
-      go.disabled = true; const label = go.textContent; go.textContent = 'Please wait…';
-      try {
-        const token = await check.token();
-        if (mode === 'signup') { await net.signUpEmail(email, form.pw.value, form.news.checked, token); mode = 'sent'; render(); return; }
-        if (mode === 'forgot') { await net.sendPasswordReset(email, token); mode = 'resetSent'; render(); return; }
-        await net.signInEmail(email, form.pw.value, token);
-        location.reload();
-      } catch (e) {
-        say(authMessage(e));
-        if (/Email not confirmed/i.test(e && e.message) && resend) resend.hidden = false;
-      } finally { check.reset(); if (go.isConnected) { go.disabled = false; go.textContent = label; } }
-    };
-  };
-  open.onclick = () => {
-    const showing = box.hidden;
-    box.hidden = !showing; open.setAttribute('aria-expanded', String(showing));
-    open.textContent = showing ? 'Hide email sign-up' : '✉️ Sign up with email';
-    if (showing) { render(); const f = box.querySelector('[name=email]'); if (f) f.focus(); }
-  };
-}
-
-// ---------- after clicking an email link ----------
-// Confirmation and password-reset emails link back here with ?token_hash=…&type=…
-export function linkParams() {
-  const p = new URLSearchParams(location.search);
-  const token = p.get('token_hash'), type = p.get('type');
-  return token && type ? { token, type } : null;
-}
-export function cleanLinkParams() {
-  const p = new URLSearchParams(location.search);
-  ['token_hash', 'type'].forEach((k) => p.delete(k));
-  const q = p.toString();
-  history.replaceState({}, '', location.pathname + (q ? '?' + q.replace(/=(&|$)/g, '$1') : ''));
-}
-// the "choose a new password" screen; calls onDone once the password is saved
-export function newPasswordCard(h, toast, onDone) {
-    const el = h(`
+    </div>`,y=()=>{s.querySelectorAll("[data-m]").forEach(m=>m.onclick=()=>{const p=s.querySelector("[name=email]");p&&(r=p.value.trim()),e=m.dataset.m,o()});const w=s.querySelector(".em-err"),d=s.querySelector(".em-resend"),h=m=>{w&&(w.textContent=m,w.hidden=!m)};d&&(d.onclick=async()=>{d.disabled=!0,h("");try{await b.resendSignupEmail(r,await t.token()),a("Sent! Check your inbox.","ok")}catch(m){h(S(m))}finally{t.reset(),d.disabled=!1}});const l=s.querySelector("form");l&&(l.onsubmit=async m=>{m.preventDefault(),h("");const p=l.querySelector(".em-go"),g=l.email.value.trim();if(r=g,!q(g))return h("Please enter a valid email address.");if(e==="signup"){const c=P(l.pw.value);if(c)return h(c);if(l.pw.value!==l.pw2.value)return h("The two passwords do not match.")}else if(e==="login"&&!l.pw.value)return h("Please enter your password.");p.disabled=!0;const x=p.textContent;p.textContent="Please wait\u2026";try{const c=await t.token();if(e==="signup"){await b.signUpEmail(g,l.pw.value,l.news.checked,c),e="sent",o();return}if(e==="forgot"){await b.sendPasswordReset(g,c),e="resetSent",o();return}await b.signInEmail(g,l.pw.value,c),location.reload()}catch(c){h(S(c)),/Email not confirmed/i.test(c&&c.message)&&d&&(d.hidden=!1)}finally{t.reset(),p.isConnected&&(p.disabled=!1,p.textContent=x)}})};i.onclick=()=>{const w=s.hidden;if(s.hidden=!w,i.setAttribute("aria-expanded",String(w)),i.textContent=w?"Hide email sign-up":"\u2709\uFE0F Sign up with email",w){o();const d=s.querySelector("[name=email]");d&&d.focus()}}}function A(){const n=new URLSearchParams(location.search),t=n.get("token_hash"),a=n.get("type");return t&&a?{token:t,type:a}:null}function L(){const n=new URLSearchParams(location.search);["token_hash","type"].forEach(a=>n.delete(a));const t=n.toString();history.replaceState({},"",location.pathname+(t?"?"+t.replace(/=(&|$)/g,"$1"):""))}function I(n,t,a){const i=n(`
       <div class="screen title">
         <div class="scroll title-card em-newpw">
           <h3>Choose a new password</h3>
@@ -172,16 +37,4 @@ export function newPasswordCard(h, toast, onDone) {
             <button class="btn primary em-go" type="submit">Save new password</button>
           </form>
         </div>
-      </div>`);
-    const form = el.querySelector('form'), err = el.querySelector('.em-err');
-    form.onsubmit = async (ev) => {
-      ev.preventDefault();
-      const p = passwordProblem(form.pw.value);
-      const msg = p || (form.pw.value !== form.pw2.value ? 'The two passwords do not match.' : '');
-      err.textContent = msg; err.hidden = !msg; if (msg) return;
-      const go = form.querySelector('.em-go'); go.disabled = true;
-      try { await net.setNewPassword(form.pw.value); toast('Password saved. Welcome back!', 'ok'); onDone(); }
-      catch (e) { err.textContent = authMessage(e); err.hidden = false; go.disabled = false; }
-    };
-    return el;
-}
+      </div>`),s=i.querySelector("form"),e=i.querySelector(".em-err");return s.onsubmit=async o=>{o.preventDefault();const u=P(s.pw.value)||(s.pw.value!==s.pw2.value?"The two passwords do not match.":"");if(e.textContent=u,e.hidden=!u,u)return;const f=s.querySelector(".em-go");f.disabled=!0;try{await b.setNewPassword(s.pw.value),t("Password saved. Welcome back!","ok"),a()}catch(y){e.textContent=S(y),e.hidden=!1,f.disabled=!1}},i}export{$ as TURNSTILE_SITE_KEY,S as authMessage,L as cleanLinkParams,E as humanCheck,A as linkParams,T as mountEmail,I as newPasswordCard,P as passwordProblem};

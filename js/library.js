@@ -1,59 +1,10 @@
-// Library: counter scrolls (Substitution, Chakra Release, Dispel; Genin and above, always ready, no loadout slot)
-// and summoning contracts (v0.19.0; Chunin who finished the Summoning Trials; they take a loadout slot).
-import * as net from './net.js';
-import * as G from './engine.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-function toast(msg, kind = 'err') { const t = h(`<div class="toast ${kind}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 3000); }
-const n = (x) => Number(x || 0).toLocaleString('en-GB');
-const ICON = { substitution: '🪵', release: '✨', dispel: '🚫' };
-// summoning contracts (v0.19.0; v0.53.0: three tiers per animal, each unlocked by its own quest on the world map; they take a loadout slot)
-const ANIMALS = [['hound', '🐺', 'Hound', 3000], ['boar', '🐗', 'Boar', 4000], ['serpent', '🐍', 'Serpent', 4000], ['cow', '🐄', 'Cow', 4000], ['cat', '🐈‍⬛', 'Cat', 5000]], TIER_MULT = { 1: 1, 2: 3, 3: 8 }, TIER_LV = { 1: 15, 2: 30, 3: 50 };
-export const CONTRACTS = Object.fromEntries(ANIMALS.flatMap(([a, icon, nm, price]) => [1, 2, 3].map((t) => [`summon_${a}${t > 1 ? t : ''}`, { icon, price: price * TIER_MULT[t], animal: a, tier: t, line: 'sum_' + a }])));
-
-export function openLibrary(root, char, onChange) {
-  const el = h(`<div class="ov board-wrap"><div class="scroll board shop"><h3>📚 Library</h3><div class="sh-body"></div><button class="btn ghost" data-x>Close</button></div></div>`);
-  root.appendChild(el);
-  const close = () => el.remove();
-  el.querySelector('[data-x]').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const body = el.querySelector('.sh-body');
-  let busy = false;
-  const owns = (id) => (char.scrolls || []).includes(id);
-  const genin = () => G.RANKS.indexOf(char.rank) >= 1;
-  const chunin = () => G.RANKS.indexOf(char.rank) >= 2, jonin = () => G.RANKS.indexOf(char.rank) >= 3;
-  // a tier is open once its quest step is done (the quest line moved past it), or the old Summoning Trials were finished (tier 1 only)
-  const tierOpen = (k) => { const q = (char.quests || {})[k.line] || {}; return !!(q.done || (q.step || 1) > k.tier || (k.tier === 1 && ((char.quests || {}).summon || {}).done)); };
-  const lockWhy = (k) => !chunin() ? 'For Chunin and above.' : k.tier === 3 && !jonin() ? 'Tier 3 is for Jonin.' : `Finish the tier ${k.tier} quest (level ${TIER_LV[k.tier]}) on the world map.`;
-  function contracts() {
-    return `<h4>🐾 Summoning contracts</h4><p class="lib-note">Each animal has a <b>3-part quest line</b> on the world map: tier 1 at level 15, tier 2 at level 30, and tier 3 for level 50+ Jonin. Finish a tier's quest and the Library will sign that tier's contract. Higher tiers bring a bigger beast that stays longer. Each contract takes a <b>loadout slot</b>.</p>
-      <div class="sh-list">${Object.entries(CONTRACTS).map(([id, k]) => { const m = G.MOVES[id], have = owns(id), ok = chunin() && (k.tier < 3 || jonin()) && tierOpen(k);
-        return `<div class="sh-it ${have ? 'worn' : !ok ? 'lock' : ''}"><span class="ic">${k.icon}</span><span class="nm"><b>${esc(m.name.replace('Summon: ', ''))}</b> <small>Tier ${k.tier}</small><small>${esc(m.desc)}</small>
-          <small>${m.ap} AP · 💧${m.chakra} chakra · ⏳ ${G.cooldownOf(id)}-turn cooldown${ok || have ? '' : ` · 🔒 ${esc(lockWhy(k))}`}</small></span>
-          <span class="buy">${have ? `<b>✅ Signed</b><span class="nm-row"><input class="sum-name" data-n="${id}" maxlength="14" placeholder="Name it" value="${esc(((char.loadout || {}).names || {})[id] || '')}"><button class="btn small" data-sn="${id}" ${busy ? 'disabled' : ''}>Name</button></span>` : `<button class="btn small primary" data-b="${id}" ${busy || !ok || char.ryo < k.price ? 'disabled' : ''}>Sign · ${n(k.price)} ryo</button>`}</span></div>`; }).join('')}</div>`;
-  }
-  function render() {
-    body.innerHTML = `<div class="sh-ryo">💰 ${n(char.ryo)} ryo</div>
-      <p class="lib-note">📜 <b>Counter scrolls</b> are always ready in every fight. They <b>don't use a loadout slot</b>, but each has a cooldown. ${genin() ? '' : '<br>🔒 The librarian only sells to Genin and above.'}</p>
-      ${contracts()}
+import*as g from"./net.js?v=a8e194c";import*as o from"./engine.js?v=a8e194c";const m=s=>String(s??"").replace(/[&<>"']/g,a=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[a]),w=s=>{const a=document.createElement("template");return a.innerHTML=s.trim(),a.content.firstElementChild};function p(s,a="err"){const l=w(`<div class="toast ${a}">${m(s)}</div>`);document.body.appendChild(l),setTimeout(()=>l.remove(),3e3)}const y=s=>Number(s||0).toLocaleString("en-GB"),q={substitution:"\u{1FAB5}",release:"\u2728",dispel:"\u{1F6AB}"},N=[["hound","\u{1F43A}","Hound",3e3],["boar","\u{1F417}","Boar",4e3],["serpent","\u{1F40D}","Serpent",4e3],["cow","\u{1F404}","Cow",4e3],["cat","\u{1F408}\u200D\u2B1B","Cat",5e3]],C={1:1,2:3,3:8},L={1:15,2:30,3:50},O=Object.fromEntries(N.flatMap(([s,a,l,r])=>[1,2,3].map(i=>[`summon_${s}${i>1?i:""}`,{icon:a,price:r*C[i],animal:s,tier:i,line:"sum_"+s}])));function M(s,a,l){const r=w('<div class="ov board-wrap"><div class="scroll board shop"><h3>\u{1F4DA} Library</h3><div class="sh-body"></div><button class="btn ghost" data-x>Close</button></div></div>');s.appendChild(r);const i=()=>r.remove();r.querySelector("[data-x]").onclick=i,r.addEventListener("click",e=>{e.target===r&&i()});const b=r.querySelector(".sh-body");let c=!1;const v=e=>(a.scrolls||[]).includes(e),$=()=>o.RANKS.indexOf(a.rank)>=1,S=()=>o.RANKS.indexOf(a.rank)>=2,f=()=>o.RANKS.indexOf(a.rank)>=3,E=e=>{const t=(a.quests||{})[e.line]||{};return!!(t.done||(t.step||1)>e.tier||e.tier===1&&((a.quests||{}).summon||{}).done)},A=e=>S()?e.tier===3&&!f()?"Tier 3 is for Jonin.":`Finish the tier ${e.tier} quest (level ${L[e.tier]}) on the world map.`:"For Chunin and above.";function T(){return`<h4>\u{1F43E} Summoning contracts</h4><p class="lib-note">Each animal has a <b>3-part quest line</b> on the world map: tier 1 at level 15, tier 2 at level 30, and tier 3 for level 50+ Jonin. Finish a tier's quest and the Library will sign that tier's contract. Higher tiers bring a bigger beast that stays longer. Each contract takes a <b>loadout slot</b>.</p>
+      <div class="sh-list">${Object.entries(O).map(([e,t])=>{const n=o.MOVES[e],d=v(e),h=S()&&(t.tier<3||f())&&E(t);return`<div class="sh-it ${d?"worn":h?"":"lock"}"><span class="ic">${t.icon}</span><span class="nm"><b>${m(n.name.replace("Summon: ",""))}</b> <small>Tier ${t.tier}</small><small>${m(n.desc)}</small>
+          <small>${n.ap} AP \xB7 \u{1F4A7}${n.chakra} chakra \xB7 \u23F3 ${o.cooldownOf(e)}-turn cooldown${h||d?"":` \xB7 \u{1F512} ${m(A(t))}`}</small></span>
+          <span class="buy">${d?`<b>\u2705 Signed</b><span class="nm-row"><input class="sum-name" data-n="${e}" maxlength="14" placeholder="Name it" value="${m(((a.loadout||{}).names||{})[e]||"")}"><button class="btn small" data-sn="${e}" ${c?"disabled":""}>Name</button></span>`:`<button class="btn small primary" data-b="${e}" ${c||!h||a.ryo<t.price?"disabled":""}>Sign \xB7 ${y(t.price)} ryo</button>`}</span></div>`}).join("")}</div>`}function u(){b.innerHTML=`<div class="sh-ryo">\u{1F4B0} ${y(a.ryo)} ryo</div>
+      <p class="lib-note">\u{1F4DC} <b>Counter scrolls</b> are always ready in every fight. They <b>don't use a loadout slot</b>, but each has a cooldown. ${$()?"":"<br>\u{1F512} The librarian only sells to Genin and above."}</p>
+      ${T()}
       <h4>Counter scrolls</h4>
-      <div class="sh-list">${G.COUNTERS.map((id) => { const m = G.MOVES[id], have = owns(id);
-        return `<div class="sh-it ${have ? 'worn' : !genin() ? 'lock' : ''}"><span class="ic">${ICON[id]}</span><span class="nm"><b>${esc(m.name)}</b><small>${esc(m.desc)}</small>
-          <small>${m.ap} AP · 💧${m.chakra} chakra · ${m.target === 'self' ? 'Self' : `Range ${m.range[0]}-${m.range[1]}`} · ⏳ ${G.cooldownOf(id)}-turn cooldown</small></span>
-          <span class="buy">${have ? '<b>✅ Learned</b>' : `<button class="btn small primary" data-b="${id}" ${busy || !genin() || char.ryo < m.price ? 'disabled' : ''}>Buy · ${n(m.price)} ryo</button>`}</span></div>`; }).join('')}</div>`;
-    body.querySelectorAll('[data-sn]').forEach((b) => (b.onclick = async () => {
-      const id = b.dataset.sn, v = body.querySelector(`[data-n="${id}"]`).value;
-      busy = true; render();
-      try { const me = await net.setSummonName(id, v); Object.assign(char, me, { _loadedAt: Date.now() }); toast(v.trim() ? `Your beast is now called ${v.trim()}.` : 'Name cleared.', 'ok'); onChange && onChange(); } catch (e) { toast(e.message); }
-      busy = false; render();
-    }));
-    body.querySelectorAll('[data-b]').forEach((b) => (b.onclick = async () => {
-      busy = true; render();
-      try { const me = await net.buyScroll(b.dataset.b); Object.assign(char, me, { _loadedAt: Date.now() }); toast(CONTRACTS[b.dataset.b] ? `Contract signed! Add ${G.MOVES[b.dataset.b].name.replace('Summon: ', 'the ')} to your loadout.` : `You learned ${G.MOVES[b.dataset.b].name}!`, 'ok'); onChange && onChange(); } catch (e) { toast(e.message); }
-      busy = false; render();
-    }));
-  }
-  render();
-  return { close };
-}
+      <div class="sh-list">${o.COUNTERS.map(e=>{const t=o.MOVES[e],n=v(e);return`<div class="sh-it ${n?"worn":$()?"":"lock"}"><span class="ic">${q[e]}</span><span class="nm"><b>${m(t.name)}</b><small>${m(t.desc)}</small>
+          <small>${t.ap} AP \xB7 \u{1F4A7}${t.chakra} chakra \xB7 ${t.target==="self"?"Self":`Range ${t.range[0]}-${t.range[1]}`} \xB7 \u23F3 ${o.cooldownOf(e)}-turn cooldown</small></span>
+          <span class="buy">${n?"<b>\u2705 Learned</b>":`<button class="btn small primary" data-b="${e}" ${c||!$()||a.ryo<t.price?"disabled":""}>Buy \xB7 ${y(t.price)} ryo</button>`}</span></div>`}).join("")}</div>`,b.querySelectorAll("[data-sn]").forEach(e=>e.onclick=async()=>{const t=e.dataset.sn,n=b.querySelector(`[data-n="${t}"]`).value;c=!0,u();try{const d=await g.setSummonName(t,n);Object.assign(a,d,{_loadedAt:Date.now()}),p(n.trim()?`Your beast is now called ${n.trim()}.`:"Name cleared.","ok"),l&&l()}catch(d){p(d.message)}c=!1,u()}),b.querySelectorAll("[data-b]").forEach(e=>e.onclick=async()=>{c=!0,u();try{const t=await g.buyScroll(e.dataset.b);Object.assign(a,t,{_loadedAt:Date.now()}),p(O[e.dataset.b]?`Contract signed! Add ${o.MOVES[e.dataset.b].name.replace("Summon: ","the ")} to your loadout.`:`You learned ${o.MOVES[e.dataset.b].name}!`,"ok"),l&&l()}catch(t){p(t.message)}c=!1,u()})}return u(),{close:i}}export{O as CONTRACTS,M as openLibrary};

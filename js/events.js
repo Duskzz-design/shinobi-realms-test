@@ -1,106 +1,15 @@
-// v0.24.0: events that bring new ninjas back (server: supabase/p49_winter_events.sql).
-//  * Double XP weekends for Academy students and Genin: a chip under the village name with a countdown.
-//  * Winter festival: a gift for every login day (24 Dec to 1 Jan), and the "Winter Wanderer" title for 5 gifts.
-//  * "Where did you hear about us?": one optional question after the Genin exam.
-import * as net from './net.js';
-import { MATERIALS } from './crafting.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-const LOW_RANKS = ['Academy Student', 'Genin'];
-
-// "2d 4h", "3h 12m", "8m"
-export function left(ms) {
-  const m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), hh = Math.floor((m % 1440) / 60), mm = m % 60;
-  return d ? `${d}d ${hh}h` : hh ? `${hh}h ${mm}m` : `${Math.max(1, mm)}m`;
-}
-
-export function setupEvents(root, char, ev, { showModal }) {
-  const chip = root.querySelector('#evChip');
-  if (!chip) return { update() {} };
-  let e = ev, skew = 0;
-  if (e && e.now) skew = new Date(e.now).getTime() - Date.now(); // trust the server's clock for the countdown
-  const now = () => Date.now() + skew;
-  function render() {
-    if (!e) { chip.hidden = true; return; }
-    const low = LOW_RANKS.includes(char.rank || 'Academy Student');
-    const winter = e.reason === 'winter';
-    if (e.double_xp && e.all_ranks) {
-      chip.innerHTML = `<b>⚡ Double XP + ryo</b> <span>❄️ festival${e.ends ? ` · ${left(new Date(e.ends).getTime() - now())} left` : ''}</span>`;
-      chip.className = 'ev-chip on winter'; chip.hidden = false;
-    } else if (low && e.double_xp) {
-      chip.innerHTML = `<b>⚡ Double XP</b> <span>${winter ? '❄️ festival' : 'weekend'}${e.ends ? ` · ${left(new Date(e.ends).getTime() - now())} left` : ''}</span>`;
-      chip.className = 'ev-chip on'; chip.hidden = false;
-    } else if (low && !e.double_xp && e.next) {
-      chip.innerHTML = `<b>⚡ Double XP weekend</b> <span>in ${left(new Date(e.next).getTime() - now())}</span>`;
-      chip.className = 'ev-chip'; chip.hidden = false;
-    } else if (e.gifts) {
-      chip.innerHTML = '<b>❄️ Winter festival</b> <span>a gift every day</span>'; chip.className = 'ev-chip on winter'; chip.hidden = false;
-    } else chip.hidden = true;
-    // the edge passed: ask the server what's on now
-    const edge = e.double_xp ? e.ends : e.next;
-    if (edge && new Date(edge).getTime() - now() < 0 && !render.busy) { render.busy = true; net.eventsNow().then((x) => { if (x) { e = x; skew = new Date(x.now).getTime() - Date.now(); } }).catch(() => {}).finally(() => { render.busy = false; }); }
-  }
-  chip.onclick = () => {
-    const low = LOW_RANKS.includes(char.rank || 'Academy Student');
-    if (e && e.all_ranks) {
-      showModal(`<div class="dp-ico">❄️</div><h3>Winter festival: double XP and ryo</h3>
+import*as b from"./net.js?v=a8e194c";import{MATERIALS as y}from"./crafting.js?v=a8e194c";const g=a=>String(a??"").replace(/[&<>"']/g,o=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[o]),v=a=>{const o=document.createElement("template");return o.innerHTML=a.trim(),o.content.firstElementChild},p=["Academy Student","Genin"];function l(a){const o=Math.max(0,Math.round(a/6e4)),t=Math.floor(o/1440),i=Math.floor(o%1440/60),n=o%60;return t?`${t}d ${i}h`:i?`${i}h ${n}m`:`${Math.max(1,n)}m`}function D(a,o,t,{showModal:i}){const n=a.querySelector("#evChip");if(!n)return{update(){}};let e=t,r=0;e&&e.now&&(r=new Date(e.now).getTime()-Date.now());const s=()=>Date.now()+r;function d(){if(!e){n.hidden=!0;return}const c=p.includes(o.rank||"Academy Student"),m=e.reason==="winter";e.double_xp&&e.all_ranks?(n.innerHTML=`<b>\u26A1 Double XP + ryo</b> <span>\u2744\uFE0F festival${e.ends?` \xB7 ${l(new Date(e.ends).getTime()-s())} left`:""}</span>`,n.className="ev-chip on winter",n.hidden=!1):c&&e.double_xp?(n.innerHTML=`<b>\u26A1 Double XP</b> <span>${m?"\u2744\uFE0F festival":"weekend"}${e.ends?` \xB7 ${l(new Date(e.ends).getTime()-s())} left`:""}</span>`,n.className="ev-chip on",n.hidden=!1):c&&!e.double_xp&&e.next?(n.innerHTML=`<b>\u26A1 Double XP weekend</b> <span>in ${l(new Date(e.next).getTime()-s())}</span>`,n.className="ev-chip",n.hidden=!1):e.gifts?(n.innerHTML="<b>\u2744\uFE0F Winter festival</b> <span>a gift every day</span>",n.className="ev-chip on winter",n.hidden=!1):n.hidden=!0;const f=e.double_xp?e.ends:e.next;f&&new Date(f).getTime()-s()<0&&!d.busy&&(d.busy=!0,b.eventsNow().then(u=>{u&&(e=u,r=new Date(u.now).getTime()-Date.now())}).catch(()=>{}).finally(()=>{d.busy=!1}))}n.onclick=()=>{const c=p.includes(o.rank||"Academy Student");if(e&&e.all_ranks){i(`<div class="dp-ico">\u2744\uFE0F</div><h3>Winter festival: double XP and ryo</h3>
         <p>Until <b>1 January</b>, <b>every ninja of every rank</b> earns <b>double XP and double ryo</b> from missions, lessons, quests, boss fights and training, and double crafting XP from mining, forging and crafting.</p>
         <p>Plus a <b>gift each day you log in</b>. Collect 5 gifts for the title <b>Winter Wanderer</b>.</p>
-        ${e.ends ? `<p><b>On now:</b> ends in ${left(new Date(e.ends).getTime() - now())}.</p>` : ''}`);
-      return;
-    }
-    showModal(`<div class="dp-ico">⚡</div><h3>Double XP</h3>
+        ${e.ends?`<p><b>On now:</b> ends in ${l(new Date(e.ends).getTime()-s())}.</p>`:""}`);return}i(`<div class="dp-ico">\u26A1</div><h3>Double XP</h3>
       <p>Every <b>Saturday and Sunday</b> (UK time), <b>Academy students and Genin</b> earn <b>double XP</b> from training, missions, lessons and quests.</p>
-      ${e && e.gifts ? '<p>❄️ During the <b>winter festival</b> (24 December to 1 January) it\'s double XP and double ryo for every rank, every day, and you get a <b>gift each day you log in</b>. Collect 5 gifts for the title <b>Winter Wanderer</b>.</p>' : ''}
-      <p class="sub">${low ? 'It helps you reach Chunin faster, where team boss fights open up.' : 'You\'re a Chunin or higher, so double XP no longer applies to you. Bring a friend who\'s just starting!'}</p>
-      ${e && e.double_xp && e.ends ? `<p><b>On now:</b> ends in ${left(new Date(e.ends).getTime() - now())}.</p>` : e && e.next ? `<p><b>Next double XP:</b> starts in ${left(new Date(e.next).getTime() - now())}.</p>` : ''}`);
-  };
-  render();
-  const timer = setInterval(() => { if (!chip.isConnected) return clearInterval(timer); render(); }, 30000);
-  return { update: render };
-}
-
-const matText = (m) => Object.entries(m || {}).map(([k, n]) => `${n}× ${MATERIALS[k]?.name || k}`);
-
-// at login, after the daily reward: the festival gift (if the festival is on and today's gift isn't taken)
-export async function festivePopup(char, queueModal) {
-  const f = await net.festiveClaim();
-  if (!f || !f.active || !f.claimed) return false;
-  char.ryo = (char.ryo || 0) + (f.reward.ryo || 0);
-  if (f.new_title) char.titles = [...(char.titles || []), 'Winter Wanderer'];
-  const need = Math.max(0, 5 - f.count);
-  const dots = Array.from({ length: f.total || 9 }, (_, i) => `<i class="${i < f.count ? 'got' : ''} ${i === 4 ? 'star' : ''}">${i < f.count ? '🎁' : i === 4 ? '★' : ''}</i>`).join('');
-  queueModal(`<div class="dp-ico">🎁</div><h3>Winter festival gift!</h3>
-    <p>You got <b>💰 ${f.reward.ryo.toLocaleString('en-GB')} ryo</b> and <b>${matText(f.reward.materials).join(', ')}</b>.</p>
-    <div class="fest-dots" aria-label="${f.count} of ${f.total} gifts collected">${dots}</div>
-    ${f.new_title ? '<p class="lvl">🏆 You earned the title <b>Winter Wanderer</b>! Show it off from your profile.</p>'
-      : f.title ? '<p class="sub">You have the <b>Winter Wanderer</b> title. Keep collecting for the ryo!</p>'
-      : `<p class="sub">Log in on ${need} more festival day${need === 1 ? '' : 's'} for the title <b>Winter Wanderer</b>. A new gift waits every day until 1 January.</p>`}`);
-  return true;
-}
-
-// one optional question after the Genin exam, never asked twice in this browser
-const HEARD = [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['youtube', 'YouTube'], ['facebook', 'Facebook'], ['reddit', 'Reddit'], ['discord', 'Discord'],
-  ['friend', 'A friend'], ['search', 'Google or another search'], ['itch', 'itch.io'], ['other', 'Somewhere else']];
-export function askHeard(root, char) {
-  const key = 'sr_heard_' + (char.user_id || char.name);
-  try { if (localStorage.getItem(key)) return; } catch { return; }
-  if (root.querySelector('.heard-ov')) return;
-  const el = h(`<div class="ov board-wrap heard-ov"><div class="scroll board shop heard"><h3>👋 Quick question</h3>
+      ${e&&e.gifts?"<p>\u2744\uFE0F During the <b>winter festival</b> (24 December to 1 January) it's double XP and double ryo for every rank, every day, and you get a <b>gift each day you log in</b>. Collect 5 gifts for the title <b>Winter Wanderer</b>.</p>":""}
+      <p class="sub">${c?"It helps you reach Chunin faster, where team boss fights open up.":"You're a Chunin or higher, so double XP no longer applies to you. Bring a friend who's just starting!"}</p>
+      ${e&&e.double_xp&&e.ends?`<p><b>On now:</b> ends in ${l(new Date(e.ends).getTime()-s())}.</p>`:e&&e.next?`<p><b>Next double XP:</b> starts in ${l(new Date(e.next).getTime()-s())}.</p>`:""}`)},d();const h=setInterval(()=>{if(!n.isConnected)return clearInterval(h);d()},3e4);return{update:d}}const w=a=>Object.entries(a||{}).map(([o,t])=>`${t}\xD7 ${y[o]?.name||o}`);async function S(a,o){const t=await b.festiveClaim();if(!t||!t.active||!t.claimed)return!1;a.ryo=(a.ryo||0)+(t.reward.ryo||0),t.new_title&&(a.titles=[...a.titles||[],"Winter Wanderer"]);const i=Math.max(0,5-t.count),n=Array.from({length:t.total||9},(e,r)=>`<i class="${r<t.count?"got":""} ${r===4?"star":""}">${r<t.count?"\u{1F381}":r===4?"\u2605":""}</i>`).join("");return o(`<div class="dp-ico">\u{1F381}</div><h3>Winter festival gift!</h3>
+    <p>You got <b>\u{1F4B0} ${t.reward.ryo.toLocaleString("en-GB")} ryo</b> and <b>${w(t.reward.materials).join(", ")}</b>.</p>
+    <div class="fest-dots" aria-label="${t.count} of ${t.total} gifts collected">${n}</div>
+    ${t.new_title?'<p class="lvl">\u{1F3C6} You earned the title <b>Winter Wanderer</b>! Show it off from your profile.</p>':t.title?'<p class="sub">You have the <b>Winter Wanderer</b> title. Keep collecting for the ryo!</p>':`<p class="sub">Log in on ${i} more festival day${i===1?"":"s"} for the title <b>Winter Wanderer</b>. A new gift waits every day until 1 January.</p>`}`),!0}const $=[["tiktok","TikTok"],["instagram","Instagram"],["youtube","YouTube"],["facebook","Facebook"],["reddit","Reddit"],["discord","Discord"],["friend","A friend"],["search","Google or another search"],["itch","itch.io"],["other","Somewhere else"]];function T(a,o){const t="sr_heard_"+(o.user_id||o.name);try{if(localStorage.getItem(t))return}catch{return}if(a.querySelector(".heard-ov"))return;const i=v(`<div class="ov board-wrap heard-ov"><div class="scroll board shop heard"><h3>\u{1F44B} Quick question</h3>
     <p>Where did you hear about Shinobi Realms?</p>
-    <div class="heard-opts">${HEARD.map(([k, t]) => `<button class="btn ghost" data-a="${k}">${esc(t)}</button>`).join('')}</div>
+    <div class="heard-opts">${$.map(([e,r])=>`<button class="btn ghost" data-a="${e}">${g(r)}</button>`).join("")}</div>
     <button class="btn ghost small" data-a="skip">Skip</button>
-    <p class="sub">Optional. It helps us find more ninja like you.</p></div></div>`);
-  const show = () => {
-    // wait until the result screen and any popups are closed
-    if (root.querySelector('.ov:not(.heard-ov)') || !root.querySelector('#modal')?.hidden) { setTimeout(show, 2000); return; }
-    root.appendChild(el);
-  };
-  el.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
-    try { localStorage.setItem(key, b.dataset.a); } catch {}
-    net.recordHeard(b.dataset.a).catch(() => {});
-    el.remove();
-  }));
-  show();
-}
+    <p class="sub">Optional. It helps us find more ninja like you.</p></div></div>`),n=()=>{if(a.querySelector(".ov:not(.heard-ov)")||!a.querySelector("#modal")?.hidden){setTimeout(n,2e3);return}a.appendChild(i)};i.querySelectorAll("[data-a]").forEach(e=>e.onclick=()=>{try{localStorage.setItem(t,e.dataset.a)}catch{}b.recordHeard(e.dataset.a).catch(()=>{}),i.remove()}),n()}export{T as askHeard,S as festivePopup,l as left,D as setupEvents};

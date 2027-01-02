@@ -1,115 +1,37 @@
-// Player profiles: a picture (uploaded, or the ninja's own portrait), character details, and badges.
-// Anyone can open anyone's profile; only the owner can change their picture.
-import * as net from './net.js';
-import { VILLAGES, lookOf, drawNinjaFit } from './sprites.js';
-import { ELEMENT_INFO, BLOODLINES, BLOOD_TIERS } from './engine.js';
-import { ACHIEVEMENTS } from './rewards.js';
-import { numbersInHeadingFont } from './numfont.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// The badges, in the order they are shown. Locked ones say how to earn them.
-const LINES = [
-  ['iron', '🏯', 'The Iron Bandits', 'Warlord Gorou'],
-  ['serpent', '🐍', "The Serpent's Coil", 'Venomfang the Cave Wyrm'],
-  ['shrine', '⛩', 'Shadow of the Fallen Shrine', 'the Hollow Shogun'],
-  ['mist', '🌫', 'The Mist Reapers', 'Kirishima the Mist Reaper'],
-  ['sands', '🦂', 'Sands of the Scorpion King', 'Sekiryu the Scorpion King'],
-  ['eclipse', '🌕', 'The Eclipse Covenant', 'Mother Yoru, the Eclipse Sage'],
-  ['storm', '🌩', 'The Thousand-Year Storm', 'Raiju, the Storm Dragon'],
-];
-export const BADGES = [
-  { id: 'kage', icon: '👑', name: 'Kage', how: 'Become the Kage of your village.' },
-  { id: 'arena_champion', icon: '🏆', name: 'Arena Champion', how: 'Finish a day in first place in your rank\'s Arena.' },
-  { id: 'millionaire', icon: '💰', name: 'Millionaire', how: 'Hold 1,000,000 ryo at once.' },
-  { id: 'all_lines', icon: '🗺', name: 'Master of the Five Winds', how: 'Complete every quest line.' },
-  { id: 'max_level', icon: '⭐', name: 'Peak of the Path', how: 'Reach level 60.' },
-  ...LINES.map(([id, icon, line, boss]) => ({ id: 'legend_' + id, icon, name: `Legend: ${line}`, how: `Complete ${line} and defeat ${boss}.` })),
-  ...ACHIEVEMENTS,
-];
-
-const day = (iso) => { try { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; } };
-const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
-
-// Square, centred crop to 256x256, saved as WebP (PNG where WebP isn't supported).
-async function prepare(file) {
-  if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) throw new Error('Choose a PNG, JPG, WebP or GIF picture.');
-  if (file.size > 15 * 1024 * 1024) throw new Error('That picture is too big. Pick one under 15 MB.');
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That file could not be opened as a picture.')); i.src = url; });
-    const s = Math.min(img.naturalWidth, img.naturalHeight), cv = document.createElement('canvas'); cv.width = cv.height = 256;
-    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
-    g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 256, 256);
-    let blob = await new Promise((res) => cv.toBlob(res, 'image/webp', 0.86));
-    if (!blob || blob.type !== 'image/webp') blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
-    return blob;
-  } finally { URL.revokeObjectURL(url); }
-}
-
-export async function openProfile(root, { userId = null, name = null, onChange = null } = {}) {
-  root.querySelector('.ov.pf-wrap')?.remove();
-  const el = h(`<div class="ov board-wrap pf-wrap"><div class="scroll board pf"><p class="pf-loading">Opening profile…</p></div></div>`);
-  root.appendChild(el);
-  const stopNums = numbersInHeadingFont(el); // numbers in the clear heading font, as in battle
-  const close = () => { stopNums(); el.remove(); };
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  let p;
-  try { p = await net.getProfile({ userId, name }); }
-  catch (err) { el.querySelector('.pf').innerHTML = `<p class="err">${esc(err.message)}</p><button class="btn ghost" data-x>Close</button>`; el.querySelector('[data-x]').onclick = close; return el; }
-  render();
-  // v0.21.0: the ninja's clan, if any (fetched separately so older servers still show the profile)
-  net.clanPublic(p.user_id).then((k) => {
-    const slot = el.querySelector('.pf-clan'); if (!k || !slot) return;
-    const EMB = { scroll: '📜', dragon: '🐉', fox: '🦊', wolf: '🐺', eagle: '🦅', moon: '🌙', fire: '🔥', wave: '🌊', bolt: '⚡', leaf: '🍃', blade: '🗡️', blossom: '🌸' };
-    slot.innerHTML = `<span class="tag clan" title="${esc(k.motto || '')}">${EMB[k.emblem] || '📜'} ${esc(k.name)} [${esc(k.tag)}]${k.role === 'leader' ? ' · Leader' : k.role === 'officer' ? ' · Officer' : ''}</span>`;
-  }).catch(() => {});
-  return el;
-
-  function render() {
-    const v = VILLAGES[p.village] || VILLAGES.pine;
-    const els = [p.element, p.element2].filter(Boolean).map((e) => ELEMENT_INFO[e]).filter(Boolean);
-    const bl = p.bloodline ? BLOODLINES[p.bloodline] : null;
-    const have = new Map((p.badges || []).map((b) => [b.id, b.at]));
-    const pic = net.avatarURL(p.user_id, p.avatar_at);
-    el.querySelector('.pf').innerHTML = `
-      <h3>🥷 Ninja profile</h3>
+import*as h from"./net.js?v=a8e194c";import{VILLAGES as q,lookOf as k,drawNinjaFit as x}from"./sprites.js?v=a8e194c";import{ELEMENT_INFO as C,BLOODLINES as M,BLOOD_TIERS as R}from"./engine.js?v=a8e194c";import{ACHIEVEMENTS as B}from"./rewards.js?v=a8e194c";import{numbersInHeadingFont as P}from"./numfont.js?v=a8e194c";const o=l=>String(l??"").replace(/[&<>"']/g,i=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[i]),j=[["iron","\u{1F3EF}","The Iron Bandits","Warlord Gorou"],["serpent","\u{1F40D}","The Serpent's Coil","Venomfang the Cave Wyrm"],["shrine","\u26E9","Shadow of the Fallen Shrine","the Hollow Shogun"],["mist","\u{1F32B}","The Mist Reapers","Kirishima the Mist Reaper"],["sands","\u{1F982}","Sands of the Scorpion King","Sekiryu the Scorpion King"],["eclipse","\u{1F315}","The Eclipse Covenant","Mother Yoru, the Eclipse Sage"],["storm","\u{1F329}","The Thousand-Year Storm","Raiju, the Storm Dragon"]],T=[{id:"kage",icon:"\u{1F451}",name:"Kage",how:"Become the Kage of your village."},{id:"arena_champion",icon:"\u{1F3C6}",name:"Arena Champion",how:"Finish a day in first place in your rank's Arena."},{id:"millionaire",icon:"\u{1F4B0}",name:"Millionaire",how:"Hold 1,000,000 ryo at once."},{id:"all_lines",icon:"\u{1F5FA}",name:"Master of the Five Winds",how:"Complete every quest line."},{id:"max_level",icon:"\u2B50",name:"Peak of the Path",how:"Reach level 60."},...j.map(([l,i,c,d])=>({id:"legend_"+l,icon:i,name:`Legend: ${c}`,how:`Complete ${c} and defeat ${d}.`})),...B],_=l=>{try{return new Date(l).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}catch{return""}},N=l=>{const i=document.createElement("template");return i.innerHTML=l.trim(),i.content.firstChild};async function H(l){if(!/^image\/(png|jpe?g|webp|gif)$/.test(l.type))throw new Error("Choose a PNG, JPG, WebP or GIF picture.");if(l.size>15*1024*1024)throw new Error("That picture is too big. Pick one under 15 MB.");const i=URL.createObjectURL(l);try{const c=await new Promise((e,f)=>{const v=new Image;v.onload=()=>e(v),v.onerror=()=>f(new Error("That file could not be opened as a picture.")),v.src=i}),d=Math.min(c.naturalWidth,c.naturalHeight),a=document.createElement("canvas");a.width=a.height=256;const b=a.getContext("2d");b.imageSmoothingQuality="high",b.drawImage(c,(c.naturalWidth-d)/2,(c.naturalHeight-d)/2,d,d,0,0,256,256);let p=await new Promise(e=>a.toBlob(e,"image/webp",.86));return(!p||p.type!=="image/webp")&&(p=await new Promise(e=>a.toBlob(e,"image/png"))),p}finally{URL.revokeObjectURL(i)}}async function G(l,{userId:i=null,name:c=null,onChange:d=null}={}){l.querySelector(".ov.pf-wrap")?.remove();const a=N('<div class="ov board-wrap pf-wrap"><div class="scroll board pf"><p class="pf-loading">Opening profile\u2026</p></div></div>');l.appendChild(a);const b=P(a),p=()=>{b(),a.remove()};a.addEventListener("click",r=>{r.target===a&&p()});let e;try{e=await h.getProfile({userId:i,name:c})}catch(r){return a.querySelector(".pf").innerHTML=`<p class="err">${o(r.message)}</p><button class="btn ghost" data-x>Close</button>`,a.querySelector("[data-x]").onclick=p,a}return f(),h.clanPublic(e.user_id).then(r=>{const y=a.querySelector(".pf-clan");if(!r||!y)return;const u={scroll:"\u{1F4DC}",dragon:"\u{1F409}",fox:"\u{1F98A}",wolf:"\u{1F43A}",eagle:"\u{1F985}",moon:"\u{1F319}",fire:"\u{1F525}",wave:"\u{1F30A}",bolt:"\u26A1",leaf:"\u{1F343}",blade:"\u{1F5E1}\uFE0F",blossom:"\u{1F338}"};y.innerHTML=`<span class="tag clan" title="${o(r.motto||"")}">${u[r.emblem]||"\u{1F4DC}"} ${o(r.name)} [${o(r.tag)}]${r.role==="leader"?" \xB7 Leader":r.role==="officer"?" \xB7 Officer":""}</span>`}).catch(()=>{}),a;function f(){const r=q[e.village]||q.pine,y=[e.element,e.element2].filter(Boolean).map(t=>C[t]).filter(Boolean),u=e.bloodline?M[e.bloodline]:null,L=new Map((e.badges||[]).map(t=>[t.id,t.at])),w=h.avatarURL(e.user_id,e.avatar_at);a.querySelector(".pf").innerHTML=`
+      <h3>\u{1F977} Ninja profile</h3>
       <div class="pf-head">
         <div class="pf-av-wrap">
-          <div class="pf-av" style="--vc:${v.color}">${pic ? `<img src="${esc(pic)}" alt="${esc(p.name)}'s picture" width="128" height="128">` : '<canvas width="128" height="128" aria-label="Ninja portrait"></canvas>'}</div>
-          ${p.me ? `<div class="pf-av-btns">
-              ${p.can_upload === false ? '<small class="pf-note">Picture uploads are turned off for your account.</small>' : '<button class="btn small" data-up>Upload picture</button>'}
-              ${p.avatar_at ? '<button class="btn small ghost" data-rm>Remove</button>' : ''}
+          <div class="pf-av" style="--vc:${r.color}">${w?`<img src="${o(w)}" alt="${o(e.name)}'s picture" width="128" height="128">`:'<canvas width="128" height="128" aria-label="Ninja portrait"></canvas>'}</div>
+          ${e.me?`<div class="pf-av-btns">
+              ${e.can_upload===!1?'<small class="pf-note">Picture uploads are turned off for your account.</small>':'<button class="btn small" data-up>Upload picture</button>'}
+              ${e.avatar_at?'<button class="btn small ghost" data-rm>Remove</button>':""}
               <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-file>
             </div>
-            ${p.avatar_hidden ? '<small class="pf-note">Your picture was reported by several players and is hidden from others. Upload a different one.</small>' : ''}`
-          : pic ? '<button class="pf-report" data-report>🚩 Report picture</button>' : ''}
+            ${e.avatar_hidden?'<small class="pf-note">Your picture was reported by several players and is hidden from others. Upload a different one.</small>':""}`:w?'<button class="pf-report" data-report>\u{1F6A9} Report picture</button>':""}
         </div>
         <div class="pf-id">
-          <h2>${esc(p.name)}</h2>
-          ${p.title ? `<p class="ttl">🏆 ${esc(p.title)}</p>` : ''}
-          <p class="pf-rank">${esc(p.rank)} · Lv ${p.level}</p>
-          <p class="pf-vil" style="color:${v.dark}"><b>${esc(v.name)}</b></p>
-          <p class="pf-tags"><span class="pf-clan"></span>${p.kage ? '<span class="tag gold">👑 Kage</span>' : ''}${p.anbu ? `<span class="tag">🎭 ANBU · ${esc(p.anbu)}</span>` : ''}</p>
+          <h2>${o(e.name)}</h2>
+          ${e.title?`<p class="ttl">\u{1F3C6} ${o(e.title)}</p>`:""}
+          <p class="pf-rank">${o(e.rank)} \xB7 Lv ${e.level}</p>
+          <p class="pf-vil" style="color:${r.dark}"><b>${o(r.name)}</b></p>
+          <p class="pf-tags"><span class="pf-clan"></span>${e.kage?'<span class="tag gold">\u{1F451} Kage</span>':""}${e.anbu?`<span class="tag">\u{1F3AD} ANBU \xB7 ${o(e.anbu)}</span>`:""}</p>
         </div>
       </div>
       <div class="pf-info">
-        <div><small>Element</small><b>${els.map((e) => `${e.icon} ${e.label}`).join(' + ') || '?'}</b></div>
-        <div><small>Bloodline</small><b>${bl ? `${bl.icon} ${esc(bl.label)} <span class="btier sm" style="--bt:${BLOOD_TIERS[bl.tier].color}">${bl.tier}</span>` : 'None yet'}</b></div>
-        <div><small>Ninja since</small><b>${day(p.since)}</b></div>
-        <div><small>Missions won</small><b>${p.mission_wins ?? 0}</b></div>
-        <div><small>Arena points</small><b>${p.arena_points ?? 0}</b></div>
-        <div><small>Quest lines</small><b>${p.quests_done ?? 0} / ${p.quests_total ?? 6}</b></div>
+        <div><small>Element</small><b>${y.map(t=>`${t.icon} ${t.label}`).join(" + ")||"?"}</b></div>
+        <div><small>Bloodline</small><b>${u?`${u.icon} ${o(u.label)} <span class="btier sm" style="--bt:${R[u.tier].color}">${u.tier}</span>`:"None yet"}</b></div>
+        <div><small>Ninja since</small><b>${_(e.since)}</b></div>
+        <div><small>Missions won</small><b>${e.mission_wins??0}</b></div>
+        <div><small>Arena points</small><b>${e.arena_points??0}</b></div>
+        <div><small>Quest lines</small><b>${e.quests_done??0} / ${e.quests_total??6}</b></div>
       </div>
-      <div class="pf-stats">${['strength', 'agility', 'intelligence', 'willpower'].map((k) => `<div><small>${k[0].toUpperCase() + k.slice(1)}</small><b>${(p.stats || {})[k] ?? 0}</b></div>`).join('')}</div>
-      <h4 class="pf-bh">Badges <small>${have.size} / ${BADGES.length}</small></h4>
-      <div class="pf-badges">${BADGES.map((b) => {
-        const at = have.get(b.id);
-        return `<div class="bdg ${at ? 'got' : 'locked'}" title="${esc(b.how)}"><span class="bi">${b.icon}${at ? '' : '<i class="lk">🔒</i>'}</span><b>${esc(b.name)}</b><small>${at ? `Earned ${day(at)}` : esc(b.how)}${b.ryo && !at ? ` <i class="bry">+${b.ryo.toLocaleString('en-GB')} ryo</i>` : ''}</small></div>`;
-      }).join('')}</div>
-      ${p.me ? '' : `<div class="pf-rp"><button class="pf-report" data-rp>🚩 Report player</button>
+      <div class="pf-stats">${["strength","agility","intelligence","willpower"].map(t=>`<div><small>${t[0].toUpperCase()+t.slice(1)}</small><b>${(e.stats||{})[t]??0}</b></div>`).join("")}</div>
+      <h4 class="pf-bh">Badges <small>${L.size} / ${T.length}</small></h4>
+      <div class="pf-badges">${T.map(t=>{const n=L.get(t.id);return`<div class="bdg ${n?"got":"locked"}" title="${o(t.how)}"><span class="bi">${t.icon}${n?"":'<i class="lk">\u{1F512}</i>'}</span><b>${o(t.name)}</b><small>${n?`Earned ${_(n)}`:o(t.how)}${t.ryo&&!n?` <i class="bry">+${t.ryo.toLocaleString("en-GB")} ryo</i>`:""}</small></div>`}).join("")}</div>
+      ${e.me?"":`<div class="pf-rp"><button class="pf-report" data-rp>\u{1F6A9} Report player</button>
         <form class="rp-form" hidden>
-          <b>Report ${esc(p.name)}</b>
+          <b>Report ${o(e.name)}</b>
           <label><input type="radio" name="rr" value="cheating" required> Cheating, bots or using a bug</label>
           <label><input type="radio" name="rr" value="alt"> Using second accounts</label>
           <label><input type="radio" name="rr" value="harassment"> Harassment or bullying</label>
@@ -119,49 +41,9 @@ export async function openProfile(root, { userId = null, name = null, onChange =
           <div class="row"><button class="btn small primary" type="submit">Send report</button><button class="btn small ghost" type="button" data-rpx>Cancel</button></div>
           <small>Reports are private. The player is not told who reported them.</small>
         </form></div>`}
-      <button class="btn ghost" data-x>Close</button>`;
-    el.querySelector('[data-x]').onclick = close;
-    const rpf = el.querySelector('.rp-form');
-    el.querySelector('[data-rp]')?.addEventListener('click', (e) => { rpf.hidden = false; e.currentTarget.hidden = true; });
-    el.querySelector('[data-rpx]')?.addEventListener('click', () => { rpf.hidden = true; el.querySelector('[data-rp]').hidden = false; });
-    rpf?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const reason = rpf.querySelector('input[name=rr]:checked')?.value; if (!reason) return;
-      const b = rpf.querySelector('[type=submit]'); b.disabled = true;
-      try { await net.reportPlayer(p.user_id, reason, rpf.querySelector('textarea').value); rpf.innerHTML = '<p class="rp-done">✅ Thanks, your report was sent. We check every report.</p>'; }
-      catch (err) { b.disabled = false; note(err.message); }
-    });
-    const cv = el.querySelector('.pf-av canvas');
-    if (cv) drawNinjaFit(cv, lookOf(p.look || {}, p.gear || {}), 0);
-    const file = el.querySelector('[data-file]');
-    el.querySelector('[data-up]')?.addEventListener('click', () => {
-      // a short reminder before choosing, because pictures are public
-      if (!sessionStorage.getItem('pfRules')) {
-        if (!confirmRules()) return;
-        sessionStorage.setItem('pfRules', '1');
-      }
-      file.click();
-    });
-    file?.addEventListener('change', async () => {
-      const f = file.files[0]; if (!f) return;
-      const btn = el.querySelector('[data-up]'); btn.disabled = true; btn.textContent = 'Uploading…';
-      try { const blob = await prepare(f); const r = await net.uploadAvatar(blob); p.avatar_at = r.avatar_at; p.avatar_hidden = false; render(); onChange?.(p); }
-      catch (err) { btn.disabled = false; btn.textContent = 'Upload picture'; note(err.message); }
-    });
-    el.querySelector('[data-rm]')?.addEventListener('click', async () => {
-      try { await net.removeAvatar(); p.avatar_at = null; render(); onChange?.(p); } catch (err) { note(err.message); }
-    });
-    el.querySelector('[data-report]')?.addEventListener('click', async (e) => {
-      const b = e.currentTarget; b.disabled = true;
-      try { const r = await net.reportAvatar(p.user_id); b.textContent = r && r.hidden ? 'Thanks. The picture is now hidden.' : 'Thanks, reported.'; if (r && r.hidden) { p.avatar_at = null; render(); } }
-      catch (err) { b.disabled = false; note(err.message); }
-    });
-  }
-  function confirmRules() {
-    return window.confirm('Your picture is public: every player can see it.\n\n• Use art, a drawing or your ninja, not a photo of yourself or anyone else.\n• Nothing rude, violent or hateful.\n\nPictures that several players report are hidden, and repeat reports turn uploads off.');
-  }
-  function note(text) {
-    el.querySelector('.pf-err')?.remove();
-    el.querySelector('.pf-av-wrap')?.insertAdjacentHTML('beforeend', `<p class="err pf-err">${esc(text)}</p>`);
-  }
-}
+      <button class="btn ghost" data-x>Close</button>`,a.querySelector("[data-x]").onclick=p;const m=a.querySelector(".rp-form");a.querySelector("[data-rp]")?.addEventListener("click",t=>{m.hidden=!1,t.currentTarget.hidden=!0}),a.querySelector("[data-rpx]")?.addEventListener("click",()=>{m.hidden=!0,a.querySelector("[data-rp]").hidden=!1}),m?.addEventListener("submit",async t=>{t.preventDefault();const n=m.querySelector("input[name=rr]:checked")?.value;if(!n)return;const s=m.querySelector("[type=submit]");s.disabled=!0;try{await h.reportPlayer(e.user_id,n,m.querySelector("textarea").value),m.innerHTML='<p class="rp-done">\u2705 Thanks, your report was sent. We check every report.</p>'}catch(S){s.disabled=!1,g(S.message)}});const E=a.querySelector(".pf-av canvas");E&&x(E,k(e.look||{},e.gear||{}),0);const $=a.querySelector("[data-file]");a.querySelector("[data-up]")?.addEventListener("click",()=>{if(!sessionStorage.getItem("pfRules")){if(!v())return;sessionStorage.setItem("pfRules","1")}$.click()}),$?.addEventListener("change",async()=>{const t=$.files[0];if(!t)return;const n=a.querySelector("[data-up]");n.disabled=!0,n.textContent="Uploading\u2026";try{const s=await H(t),S=await h.uploadAvatar(s);e.avatar_at=S.avatar_at,e.avatar_hidden=!1,f(),d?.(e)}catch(s){n.disabled=!1,n.textContent="Upload picture",g(s.message)}}),a.querySelector("[data-rm]")?.addEventListener("click",async()=>{try{await h.removeAvatar(),e.avatar_at=null,f(),d?.(e)}catch(t){g(t.message)}}),a.querySelector("[data-report]")?.addEventListener("click",async t=>{const n=t.currentTarget;n.disabled=!0;try{const s=await h.reportAvatar(e.user_id);n.textContent=s&&s.hidden?"Thanks. The picture is now hidden.":"Thanks, reported.",s&&s.hidden&&(e.avatar_at=null,f())}catch(s){n.disabled=!1,g(s.message)}})}function v(){return window.confirm(`Your picture is public: every player can see it.
+
+\u2022 Use art, a drawing or your ninja, not a photo of yourself or anyone else.
+\u2022 Nothing rude, violent or hateful.
+
+Pictures that several players report are hidden, and repeat reports turn uploads off.`)}function g(r){a.querySelector(".pf-err")?.remove(),a.querySelector(".pf-av-wrap")?.insertAdjacentHTML("beforeend",`<p class="err pf-err">${o(r)}</p>`)}}export{T as BADGES,G as openProfile};
